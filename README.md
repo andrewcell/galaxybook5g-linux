@@ -6,68 +6,70 @@ This repository builds a kernel, device trees and modules. Bring your own ARM64 
 
 ## Feature support
 
-Results come from one NT545XLA across several builds. Audio tests used N-AUDIO. The checklist also covers common laptop features where the hardware is present.
+Results come from one NT545XLA across several builds. The checklist also covers common laptop features where the hardware is present.
 
 - 🟢 **Working** — The listed test passed.
-- 🟠 **Partial or unverified** — Only part of the feature works, or testing is incomplete.
-- 🔴 **Unavailable** — The port lacks the feature, disables it, or failed the listed test.
+- 🟠 **Partial** — Some functionality has been demonstrated.
+- 🔴 **Unverified or unavailable** — See the status label for the reason. Unverified features have no confirmed test result.
+
+The driver column includes kernel drivers and relevant user-space tools. Candidates are possible drivers for future tests. A dash means the board-specific driver has not been identified.
 
 ### Boot, storage and ports
 
-| Feature | Status | Test result or limitation |
-| --- | --- | --- |
-| USB boot | 🟢 Working | Both N and N-AUDIO booted Arch Linux ARM from USB. |
-| Internal UFS storage | 🔴 Disabled | The USB test build disables the UFS host and PHY and omits `CONFIG_SCSI_UFS_QCOM`. |
-| USB mass storage | 🟢 Working | The running system mounted its root filesystem from a USB drive. |
-| Internal installation | 🔴 Not implemented | The installer and boot flow for internal UFS are not provided. |
-| microSD reader | 🟠 Unverified | Verify card insertion, read/write access and safe removal. |
-| USB-C peripherals | 🟠 Unverified | Check hot-plug and data transfer on each port. |
-| USB-C external display | 🟠 Unverified | Check DisplayPort Alt Mode, resolution changes and reconnects on supported ports. |
+| Feature | Status | Driver or software | Test result or limitation |
+| --- | --- | --- | --- |
+| USB boot | 🟢 Working | systemd-boot, EFI stub, `xhci-hcd` | Arch Linux ARM booted from USB. |
+| Internal UFS storage | 🔴 Disabled | `ufs-qcom` (disabled), `phy-qcom-qmp-ufs` | The USB test build disables the UFS host and PHY and omits `CONFIG_SCSI_UFS_QCOM`. |
+| USB mass storage | 🟢 Working | `usb-storage`, `sd_mod` | The running system mounted its root filesystem from a USB drive. |
+| Internal installation | 🔴 Not implemented | `ufs-qcom` (disabled), EFI stub | The installer and boot flow for internal UFS are not provided. |
+| microSD reader | 🔴 Unverified | USB card reader candidate (`usb-storage`) | Verify card insertion, read/write access and safe removal. |
+| USB-C peripherals | 🔴 Unverified | `dwc3-qcom-legacy`, `dwc3`, `xhci-hcd` | Check hot-plug and data transfer on each port. |
+| USB-C external display | 🔴 Unverified | Candidate — MSM DisplayPort, Type-C Alt Mode | Check DisplayPort Alt Mode, resolution changes and reconnects on supported ports. |
 
 ### Display, graphics and desktop
 
-| Feature | Status | Test result or limitation |
-| --- | --- | --- |
-| Built-in display | 🟢 Working | The eDP panel displayed the XFCE desktop using firmware PWM settings. |
-| Brightness keys | 🟠 Partial | Fn+F2 and Fn+F3 change the image through XRandR. Hardware backlight control remains unverified. |
-| XFCE desktop | 🟢 Working | The desktop opened and applications launched. |
-| OpenGL | 🟢 Working | Mesa Freedreno rendered on the Adreno 680. |
-| Vulkan | 🟢 Working | Mesa Turnip ran on the Adreno 680. |
-| Firefox | 🟠 Partial | A separate Zink configuration resolved the black window. Browser GPU acceleration needs independent verification. |
-| Hardware backlight control | 🔴 Not implemented | The current brightness shortcut only adjusts the displayed image. |
-| Hardware video decoding | 🟠 Unverified | Confirm hardware decoding during video playback. |
+| Feature | Status | Driver or software | Test result or limitation |
+| --- | --- | --- | --- |
+| Built-in display | 🟢 Working | `msm_dpu`, MSM eDP, [panel-edp](patches/panel-edp.c.patch) | The eDP panel displayed the XFCE desktop using firmware PWM settings. |
+| Brightness keys | 🟠 Partial | [nt545-keys](hotkeys/ntkeys.c), XRandR | Fn+F2 and Fn+F3 change the image through XRandR. Hardware backlight control remains unverified. |
+| XFCE desktop | 🟢 Working | Xorg, DRM/KMS (`msm`) | The desktop opened and applications launched. |
+| OpenGL | 🟢 Working | `msm` / `adreno`, Mesa Freedreno | Mesa Freedreno rendered on the Adreno 680. |
+| Vulkan | 🟢 Working | `msm` / `adreno`, Mesa Turnip | Mesa Turnip ran on the Adreno 680. |
+| Firefox | 🟠 Partial | Mesa Zink, Turnip | A separate Zink configuration resolved the black window. Browser GPU acceleration needs independent verification. |
+| Hardware backlight control | 🔴 Not implemented | — | The current brightness shortcut only adjusts the displayed image. |
+| Hardware video decoding | 🔴 Unverified | Candidate — Qualcomm Venus (V4L2) | Confirm hardware decoding during video playback. |
 
 ### Input and power management
 
-| Feature | Status | Test result or limitation |
-| --- | --- | --- |
-| Internal keyboard | 🟢 Working | The board driver registered the keyboard and accepted typing. |
-| Touchpad | 🟢 Working | The multitouch driver loaded and pointer movement worked. |
-| Volume keys | 🟠 Partial | XFCE maps Fn+F6 to mute and Fn+F7/F8 to volume down/up. A volume-down event was observed. |
-| Suspend and resume | 🟠 Unverified | No sleep and wake cycle recorded. |
-| Real-time clock (RTC) | 🔴 Unavailable | No RTC device was registered on N-AUDIO. |
-| Battery gauge | 🔴 Unavailable | N-AUDIO registered no battery in the power supply subsystem. |
-| AC adapter and charging | 🔴 No status reporting | No power supply device was registered. Physical charging remains unverified. |
-| Lid switch | 🟠 Unverified | Check close and open events before enabling automatic suspend. |
-| Power button | 🟠 Unverified | Check short-press events in the desktop session. |
-| CPU frequency scaling | 🟠 Partial | N-AUDIO registered two CPU frequency policies. Frequency transitions under load need testing. |
-| Thermal monitoring | 🟠 Partial | Thermal zones reported temperatures. Throttling remains unverified. |
-| Touchpad gestures | 🟠 Unverified | Verify two-finger scrolling, tapping and palm rejection. |
+| Feature | Status | Driver or software | Test result or limitation |
+| --- | --- | --- | --- |
+| Internal keyboard | 🟢 Working | [nt545kbd](keyboard/board.c), `i2c_hid` | The board driver registered the keyboard and accepted typing. |
+| Touchpad | 🟢 Working | [tcpdbus](trackpad/tcpdbus.c), [nt545tp](trackpad/nt545tp.c), `hid_multitouch` | The multitouch driver loaded and pointer movement worked. |
+| Volume keys | 🟠 Partial | [nt545-keys](hotkeys/ntkeys.c), WirePlumber | XFCE maps Fn+F6 to mute and Fn+F7/F8 to volume down/up. A volume-down event was observed. |
+| Suspend and resume | 🔴 Unverified | Linux PM core, platform firmware | No sleep and wake cycle recorded. |
+| Real-time clock (RTC) | 🔴 Unavailable | `rtc-pm8xxx` (disabled) | No RTC device was registered. |
+| Battery gauge | 🔴 Unavailable | — | No battery was registered in the power supply subsystem. |
+| AC adapter and charging | 🔴 No status reporting | — | No power supply device was registered. Physical charging remains unverified. |
+| Lid switch | 🔴 Unverified | — | Check close and open events before enabling automatic suspend. |
+| Power button | 🔴 Unverified | `pm8941-pwrkey` (configured) | Check short-press events in the desktop session. |
+| CPU frequency scaling | 🟠 Partial | `qcom-cpufreq-hw` | Two CPU frequency policies were registered. Frequency transitions under load need testing. |
+| Thermal monitoring | 🟠 Partial | `qcom-tsens` | Thermal zones reported temperatures. Throttling remains unverified. |
+| Touchpad gestures | 🔴 Unverified | `hid_multitouch`, libinput | Verify two-finger scrolling, tapping and palm rejection. |
 
 ### Networking, audio and camera
 
-| Feature | Status | Test result or limitation |
-| --- | --- | --- |
-| Wi-Fi | 🟠 Partial | The QCA639x on PCIe 0 scanned for networks. Connectivity and throughput were not verified in this test. |
-| Bluetooth | 🔴 Unavailable | No Bluetooth controller was registered on this boot. |
-| LTE / 5G modem | 🟠 Partial | The X55 appeared on PCIe 3. MBIM commands timed out and no data session was established. |
-| Headphones | 🔴 No sound | The previous driver produced no audible tone. Retest after the clock patch. |
-| Built-in speakers | 🔴 No sound | The tone remained inaudible after the clock patch. See [audio diagnostics](docs/AUDIO.md). |
-| Microphone | 🟠 Untested | Recording has not been tested. |
-| Webcam | 🔴 Unavailable | No V4L2 capture device appeared on this boot. |
-| Headset jack detection | 🔴 Failed | The jack reported disconnected with earphones inserted before the experimental clock patch. |
-| Cellular data | 🔴 Failed | The modem did not establish a mobile broadband session. |
-| Airplane mode | 🟠 Unverified | Check radio toggles and recovery after re-enabling wireless devices. |
+| Feature | Status | Driver or software | Test result or limitation |
+| --- | --- | --- | --- |
+| Wi-Fi | 🟠 Partial | `ath11k_pci`, `ath11k` | The QCA639x on PCIe 0 scanned for networks. Connectivity and throughput were not verified in this test. |
+| Bluetooth | 🔴 Unavailable | — | No Bluetooth controller was registered on this boot. |
+| LTE / 5G modem | 🟠 Partial | `mhi_pci_generic`, `mhi_wwan_ctrl` | The X55 appeared on PCIe 3. MBIM commands timed out and no data session was established. |
+| Headphones | 🔴 No sound | [nt545audio](audio/machine.sh), `snd_soc_wcd934x`, [UCM](audio/ucm/HiFi.conf) | The previous driver produced no audible tone. Retest after the clock patch. |
+| Built-in speakers | 🔴 No sound | `snd_soc_wcd934x`, external amp unknown | The tone remained inaudible after the clock patch. See [audio diagnostics](docs/AUDIO.md). |
+| Microphone | 🔴 Unverified | Candidate — `snd_soc_wcd934x`, QDSP6 | Recording has not been tested. |
+| Webcam | 🔴 Unavailable | — | No V4L2 capture device appeared on this boot. |
+| Headset jack detection | 🔴 Failed | [snd_soc_wcd934x](patches/wcd934x-mbhc.patch), `snd_soc_wcd_mbhc` | The jack reported disconnected with earphones inserted before the experimental clock patch. |
+| Cellular data | 🔴 Failed | `mhi_wwan_mbim`, `wwan` | The modem did not establish a mobile broadband session. |
+| Airplane mode | 🔴 Unverified | `rfkill` (radio control) | Check radio toggles and recovery after re-enabling wireless devices. |
 
 ## Build
 

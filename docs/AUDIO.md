@@ -1,6 +1,6 @@
 # NT545 audio bring-up
 
-The test machine boots with the N-AUDIO tree. The remote processor loads the Samsung ADSP image, QRTR over SMD connects to IPCRTR, and the Qualcomm protection domain mapper exposes the audio services. Service IDs 3, 4, 7 and 8 responded. The SLIMbus controller at 0x171c0000 reported its master and both WCD934x addresses responded after reset on GPIO 143. The codec reported major 0x108 and minor 0x1.
+The remote processor loads the Samsung ADSP image, QRTR over SMD connects to IPCRTR, and the Qualcomm protection domain mapper exposes the audio services. Service IDs 3, 4, 7 and 8 responded. The SLIMbus controller at 0x171c0000 reported its master and both WCD934x addresses responded after reset on GPIO 143. The codec reported major 0x108 and minor 0x1.
 
 The final DTB must list the two MultiMedia links before the SLIM links. The overlay source uses reverse order because libfdt inserts nodes at the front. Earlier builds failed with missing DAPM widgets. An in-place reprobe after that failure caused a kernel oops. Reboot with a corrected tree instead.
 
@@ -35,6 +35,6 @@ A headphone tone test produced no sound with HPHL and HPHR powered. Jack detecti
 
 The experimental WCD934x patch tracks clock references held by headset detection per mic bias. A redundant release could otherwise decrement the shared clock count below zero. Verify the analog bias and MCLK enable bits during playback after a fresh boot and again after a jack insertion and removal. Audible playback still requires a listening test.
 
-After rebooting N-AUDIO with the patched module, the running build ID matched the new binary. ANA_BIAS read 0x80 and CLK_SYS_MCLK_PRG read 0x91 both before and during silent playback. Both LINEOUT paths were active. No unmatched clock disable warning appeared in this check. Check idle clock release separately because the enable bits were already set before playback.
+After rebooting with the patched module, the running build ID matched the new binary. ANA_BIAS read 0x80 and CLK_SYS_MCLK_PRG read 0x91 both before and during silent playback. Both LINEOUT paths were active. No unmatched clock disable warning appeared in this check. Check idle clock release separately because the enable bits were already set before playback.
 
 The post-patch speaker tone was still inaudible. With silent playback, MultiMedia2 and SLIM Playback both reported S16_LE stereo at 48 kHz. DAPM showed SLIM RX2 and RX3, the two interpolators, DACs and LINEOUT paths active. This verifies the configured route only. After playback the DAPM MCLK widget turned off, but one external clock reference remained. The amplifier GPIO returned low and the mixer snapshot matched the initial state.

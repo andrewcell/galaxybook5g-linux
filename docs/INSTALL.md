@@ -18,7 +18,7 @@ The distribution must also provide the required Mesa, Adreno and ath11k firmware
 Create a separate systemd-boot entry. Replace the placeholder with the USB root PARTUUID from `lsblk -o NAME,PARTUUID`. Keep the working default. The following options reproduce the experimental bring-up configuration. They keep hardware powered and may reduce battery life.
 
 ```ini
-title NT545 N-AUDIO
+title NT545 Linux with WCD934x
 linux /Nt545N.efi
 devicetree /Nt545NA.dtb
 options nt545.n=1 msm.separate_gpu_kms=1 nt545.gpu=1 root=PARTUUID=REPLACE_WITH_USB_ROOT_PARTUUID rootfstype=ext4 rootwait rw acpi=off efi=novamap clk_ignore_unused pd_ignore_unused regulator_ignore_unused fw_devlink=permissive console=tty0 loglevel=7
