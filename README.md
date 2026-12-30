@@ -63,11 +63,11 @@ The driver column includes kernel drivers and relevant user-space tools. Candida
 | Wi-Fi | 🟠 Partial | `ath11k_pci`, `ath11k` | The QCA639x on PCIe 0 scanned for networks. Connectivity and throughput were not verified in this test. |
 | Bluetooth | 🔴 Unavailable | — | No Bluetooth controller was registered on this boot. |
 | LTE / 5G modem | 🟠 Partial | `mhi_pci_generic`, `mhi_wwan_ctrl` | The X55 appeared on PCIe 3. MBIM commands timed out and no data session was established. |
-| Headphones | 🔴 No sound | [nt545audio](audio/machine.sh), `snd_soc_wcd934x`, [UCM](audio/ucm/HiFi.conf) | The previous driver produced no audible tone. Retest after the clock patch. |
+| Headphones | 🟢 Working | [nt545audio](audio/machine.sh), `snd_soc_wcd934x`, [UCM](audio/ucm/HiFi.conf) | Audible 3.5 mm playback confirmed at 48 kHz with the clock patch. |
 | Built-in speakers | 🔴 No sound | `snd_soc_wcd934x`, external amp unknown | The tone remained inaudible after the clock patch. See [audio diagnostics](docs/AUDIO.md). |
 | Microphone | 🔴 Unverified | Candidate — `snd_soc_wcd934x`, QDSP6 | Recording has not been tested. |
 | Webcam | 🔴 Unavailable | — | No V4L2 capture device appeared on this boot. |
-| Headset jack detection | 🔴 Failed | [snd_soc_wcd934x](patches/wcd934x-mbhc.patch), `snd_soc_wcd_mbhc` | The jack reported disconnected with earphones inserted before the experimental clock patch. |
+| Headset jack detection | 🟢 Working | [snd_soc_wcd934x](patches/wcd934x-mbhc.patch), `snd_soc_wcd_mbhc` | The jack and headphone switch both tracked insertion and removal. |
 | Cellular data | 🔴 Failed | `mhi_wwan_mbim`, `wwan` | The modem did not establish a mobile broadband session. |
 | Airplane mode | 🔴 Unverified | `rfkill` (radio control) | Check radio toggles and recovery after re-enabling wireless devices. |
 

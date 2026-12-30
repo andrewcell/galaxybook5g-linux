@@ -23,6 +23,8 @@ aplay -D default -f S16_LE -r 48000 -c 2 -d 3 /dev/zero
 
 During playback, check the PipeWire sink and /proc/asound/NT545/pcm1p/sub0/status. A moving hw_ptr confirms PCM transfer. It cannot confirm sound at the jack. Device 0 alone failed to open during testing. Device 1 ran with both MultiMedia mixer switches enabled and RX2/RX3 selected.
 
+With the clock patch, a listener confirmed headphone playback at 48 kHz, 16-bit stereo on PCM device 1. Jack detection tracked insertion and removal. The UCM profile exposes only headphones.
+
 ## Speakers
 
 The Windows driver assigns AMP_MODE_CON to GPIO resource index 1, corresponding to GPIO 165 in the board ACPI table. A short test showed both LINEOUT paths active but produced no audible tone. The public profile leaves the amplifier alone. The amplifier model, signal routing and safe gain limits need independent confirmation. Do not transplant an amplifier configuration from a different laptop.
@@ -31,7 +33,7 @@ Both SLIM RX2/RX3 and RX0/RX1 produced no audible tone through the internal spea
 
 ## Clock diagnostic
 
-A headphone tone test produced no sound with HPHL and HPHR powered. Jack detection reported disconnected. During a separate silent LINEOUT test the external clock was enabled at 19.2 MHz but ANA_BIAS read 0x00 and CLK_SYS_MCLK_PRG read 0x10. The driver divides the incoming clock by two. The kernel also warned about an unmatched clock disable during headset detection.
+Before the clock patch, a headphone tone test produced no sound with HPHL and HPHR powered. Jack detection reported disconnected. During a separate silent LINEOUT test the external clock was enabled at 19.2 MHz but ANA_BIAS read 0x00 and CLK_SYS_MCLK_PRG read 0x10. The driver divides the incoming clock by two. The kernel also warned about an unmatched clock disable during headset detection.
 
 The experimental WCD934x patch tracks clock references held by headset detection per mic bias. A redundant release could otherwise decrement the shared clock count below zero. Verify the analog bias and MCLK enable bits during playback after a fresh boot and again after a jack insertion and removal. Audible playback still requires a listening test.
 
