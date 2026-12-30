@@ -4,19 +4,31 @@ Experimental Linux 7.4 port for the **Samsung NT545XLA** with Snapdragon 8cx Gen
 
 This repository builds a kernel, device trees and modules. Bring your own ARM64 root filesystem, bootloader and device firmware. Keep a working boot entry and an external keyboard available.
 
-## Hardware status
+## Feature support
 
-| Component | Result on the test machine |
-| --- | --- |
-| Boot | N and N-AUDIO booted from USB. Internal UFS is disabled. |
-| Display | eDP works with firmware PWM. XRandR brightness changes the image, not panel power. |
-| GPU | Mesa Freedreno OpenGL and Turnip Vulkan worked. Firefox needed a separate Zink configuration. |
-| Internal input | Keyboard and multitouch touchpad worked with the modules in this tree. |
-| Wi-Fi | QCA639x detected on PCIe 0. Scanning worked during bring-up. |
-| Headphone path | WCD934x registered. PipeWire and PCM device 1 ran a silent 48 kHz stereo stream. Audible output is unverified. |
-| Speakers | **No audible output.** The amplifier control and routing still need verification. |
-| Microphone | Untested. |
-| Cellular | X55 detected on PCIe 3. MBIM commands timed out. No data session was established. |
+These results cover one NT545XLA across several test builds. **Working** means the listed test passed. **Partial** means only part of the feature was verified. Audio tests used N-AUDIO.
+
+| Feature | Status | Test result or limitation |
+| --- | --- | --- |
+| USB boot | Working | Both N and N-AUDIO booted Arch Linux ARM from USB. |
+| Internal UFS storage | Disabled | The device tree leaves UFS disabled. |
+| Built-in display | Working | The eDP panel displayed the XFCE desktop using firmware PWM settings. |
+| Brightness keys | Partial | Fn+F2 and Fn+F3 change the image through XRandR. Hardware backlight control remains unverified. |
+| Internal keyboard | Working | The board driver registered the keyboard and accepted typing. |
+| Touchpad | Working | The multitouch driver loaded and pointer movement worked. |
+| Volume keys | Partial | XFCE maps Fn+F6 to mute and Fn+F7/F8 to volume down/up. A volume-down event was observed. |
+| XFCE desktop | Working | The desktop opened and applications launched. |
+| OpenGL | Working | Mesa Freedreno rendered on the Adreno 680. |
+| Vulkan | Working | Mesa Turnip ran on the Adreno 680. |
+| Firefox | Partial | A separate Zink configuration resolved the black window. Browser GPU acceleration needs independent verification. |
+| Wi-Fi | Partial | The QCA639x on PCIe 0 scanned for networks. Connectivity and throughput were not verified in this test. |
+| Headphones | Partial | PipeWire sent a silent 48 kHz stereo stream to WCD934x via PCM device 1. Audible output is unverified. |
+| Built-in speakers | No sound | Both LINEOUT paths were active during the tone test. See [speaker diagnostics](docs/AUDIO.md#speakers). |
+| Microphone | Untested | Recording has not been tested. |
+| LTE / 5G modem | Partial | The X55 appeared on PCIe 3. MBIM commands timed out and no data session was established. |
+| Bluetooth | Unverified | No pairing result recorded. |
+| Webcam | Unverified | No capture result recorded. |
+| Suspend and resume | Unverified | No sleep and wake cycle recorded. |
 
 ## Build
 
