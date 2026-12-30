@@ -17,7 +17,7 @@ Results come from one NT545XLA across several builds. Audio tests used N-AUDIO. 
 | Feature | Status | Test result or limitation |
 | --- | --- | --- |
 | USB boot | 🟢 Working | Both N and N-AUDIO booted Arch Linux ARM from USB. |
-| Internal UFS storage | 🔴 Disabled | The device tree leaves UFS disabled. |
+| Internal UFS storage | 🔴 Disabled | The USB test build disables the UFS host and PHY and omits `CONFIG_SCSI_UFS_QCOM`. |
 | USB mass storage | 🟢 Working | The running system mounted its root filesystem from a USB drive. |
 | Internal installation | 🔴 Not implemented | The installer and boot flow for internal UFS are not provided. |
 | microSD reader | 🟠 Unverified | Verify card insertion, read/write access and safe removal. |
@@ -62,7 +62,7 @@ Results come from one NT545XLA across several builds. Audio tests used N-AUDIO. 
 | Bluetooth | 🔴 Unavailable | No Bluetooth controller was registered on this boot. |
 | LTE / 5G modem | 🟠 Partial | The X55 appeared on PCIe 3. MBIM commands timed out and no data session was established. |
 | Headphones | 🔴 No sound | The previous driver produced no audible tone. Retest after the clock patch. |
-| Built-in speakers | 🔴 No sound | Both LINEOUT paths were active during the failed tone tests. See [audio diagnostics](docs/AUDIO.md). |
+| Built-in speakers | 🔴 No sound | The tone remained inaudible after the clock patch. See [audio diagnostics](docs/AUDIO.md). |
 | Microphone | 🟠 Untested | Recording has not been tested. |
 | Webcam | 🔴 Unavailable | No V4L2 capture device appeared on this boot. |
 | Headset jack detection | 🔴 Failed | The jack reported disconnected with earphones inserted before the experimental clock patch. |
