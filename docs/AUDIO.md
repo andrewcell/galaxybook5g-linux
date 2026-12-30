@@ -34,3 +34,5 @@ Both SLIM RX2/RX3 and RX0/RX1 produced no audible tone through the internal spea
 A headphone tone test produced no sound with HPHL and HPHR powered. Jack detection reported disconnected. During a separate silent LINEOUT test the external clock was enabled at 19.2 MHz but ANA_BIAS read 0x00 and CLK_SYS_MCLK_PRG read 0x10. The driver divides the incoming clock by two. The kernel also warned about an unmatched clock disable during headset detection.
 
 The experimental WCD934x patch tracks clock references held by headset detection per mic bias. A redundant release could otherwise decrement the shared clock count below zero. Verify the analog bias and MCLK enable bits during playback after a fresh boot and again after a jack insertion and removal. Audible playback still requires a listening test.
+
+After rebooting N-AUDIO with the patched module, the running build ID matched the new binary. ANA_BIAS read 0x80 and CLK_SYS_MCLK_PRG read 0x91 both before and during silent playback. Both LINEOUT paths were active. No unmatched clock disable warning appeared in this check. Check idle clock release separately because the enable bits were already set before playback.
