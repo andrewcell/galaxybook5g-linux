@@ -26,3 +26,5 @@ During playback, check the PipeWire sink and /proc/asound/NT545/pcm1p/sub0/statu
 ## Speakers
 
 The Windows driver assigns AMP_MODE_CON to GPIO resource index 1, corresponding to GPIO 165 in the board ACPI table. A short test showed both LINEOUT paths active but produced no audible tone. The public profile leaves the amplifier alone. The amplifier model, signal routing and safe gain limits need independent confirmation. Do not transplant an amplifier configuration from a different laptop.
+
+Both SLIM RX2/RX3 and RX0/RX1 produced no audible tone through the internal speakers. On RX0/RX1, PCM playback was running and both LINEOUT paths were active. The mixer state matched the pre-test snapshot after restoration, and GPIO 165 returned low.
