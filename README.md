@@ -22,7 +22,7 @@ These results cover one NT545XLA across several test builds. **Working** means t
 | Vulkan | Working | Mesa Turnip ran on the Adreno 680. |
 | Firefox | Partial | A separate Zink configuration resolved the black window. Browser GPU acceleration needs independent verification. |
 | Wi-Fi | Partial | The QCA639x on PCIe 0 scanned for networks. Connectivity and throughput were not verified in this test. |
-| Headphones | Partial | PipeWire sent a silent 48 kHz stereo stream to WCD934x via PCM device 1. Audible output is unverified. |
+| Headphones | Partial | PipeWire sent a silent 48 kHz stereo stream to WCD934x via PCM device 1. A manual stereo tone test produced no audible sound. |
 | Built-in speakers | No sound | Both LINEOUT paths were active during the tone test. See [speaker diagnostics](docs/AUDIO.md#speakers). |
 | Microphone | Untested | Recording has not been tested. |
 | LTE / 5G modem | Partial | The X55 appeared on PCIe 3. MBIM commands timed out and no data session was established. |

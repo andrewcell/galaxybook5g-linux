@@ -1,0 +1,44 @@
+--- a/sound/soc/codecs/wcd934x.c
++++ b/sound/soc/codecs/wcd934x.c
+@@ -552,6 +552,7 @@
+ 	struct wcd_mbhc_intr intr_ids;
+ 	bool mbhc_started;
+ 	struct mutex micb_lock;
++	atomic_t mbhc_mclk_refs[WCD934X_MAX_MICBIAS];
+ 	u32 micb_ref[WCD934X_MAX_MICBIAS];
+ 	u32 pullup_ref[WCD934X_MAX_MICBIAS];
+ };
+@@ -2448,15 +2449,30 @@
+ 					int micb_num, int req)
+ {
+ 	struct wcd934x_codec *wcd = dev_get_drvdata(component->dev);
++	atomic_t *refs;
+ 	int ret;
+ 
+-	if (req == MICB_ENABLE)
+-		__wcd934x_cdc_mclk_enable(wcd, true);
++	if (micb_num < 1 || micb_num > WCD934X_MAX_MICBIAS)
++		return -EINVAL;
++	refs = &wcd->mbhc_mclk_refs[micb_num - 1];
++
++	if (req == MICB_ENABLE) {
++		ret = __wcd934x_cdc_mclk_enable(wcd, true);
++		if (ret)
++			return ret;
++	}
+ 
+ 	ret = wcd934x_micbias_control(component, micb_num, req, false);
+ 
+-	if (req == MICB_DISABLE)
++	/* Plug detection may request disable twice. Never release DAPM's clock. */
++	if (req == MICB_ENABLE) {
++		if (ret)
++			__wcd934x_cdc_mclk_enable(wcd, false);
++		else
++			atomic_inc(refs);
++	} else if (req == MICB_DISABLE && atomic_dec_if_positive(refs) >= 0) {
+ 		__wcd934x_cdc_mclk_enable(wcd, false);
++	}
+ 
+ 	return ret;
+ }
