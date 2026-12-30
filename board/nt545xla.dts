@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: BSD-3-Clause
+#include "reference/dts/sc8180xp-samsung-np545xla.dts"
+
+/ {
+	model = "Samsung Galaxy Book Go 5G (NT545XLA, USB test)";
+	compatible = "samsung,nt545xla", "qcom,sc8180x";
+	gpio-keys {
+		/* pmc8180_pwrkey already has a dedicated driver. */
+		/delete-node/ power-key;
+	};
+};
+
+/* SAM060B is Samsung EC2. No evidence for an Elan HID device. */
+&i2c1 {
+	/delete-node/ touchpad@62;
+};
+
+/* ECKB HID _DSM function 1 returns 0x20. GIO0 pin 640 is unmapped. */
+&i2c8 {
+	keyboard@5 {
+		hid-descr-addr = <0x20>;
+		/delete-property/ interrupts-extended;
+		/delete-property/ pinctrl-0;
+		/delete-property/ pinctrl-names;
+		status = "disabled";
+	};
+};
+
+/* Keep internal storage offline during USB bring-up. */
+&ufs_mem_hc { status = "disabled"; };
+&ufs_mem_phy { status = "disabled"; };

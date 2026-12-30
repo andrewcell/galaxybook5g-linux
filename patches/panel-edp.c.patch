@@ -1,0 +1,31 @@
+--- a/drivers/gpu/drm/panel/panel-edp.c
++++ b/drivers/gpu/drm/panel/panel-edp.c
+@@ -589,6 +589,18 @@
+ 
+ 	panel_edp_wait(p->powered_on_time, p->desc->delay.powered_on_to_enable);
+ 
++	/* NT545XLA: AUX brightness is advertised but leaves the panel dark. */
++	if (p->aux && of_machine_is_compatible("samsung,nt545xla")) {
++		u8 mode;
++		int ret = drm_dp_dpcd_readb(p->aux, DP_EDP_BACKLIGHT_MODE_SET_REGISTER, &mode);
++
++		if (ret == 1 && mode == DP_EDP_BACKLIGHT_CONTROL_MODE_DPCD)
++			ret = drm_dp_dpcd_writeb(p->aux, DP_EDP_BACKLIGHT_MODE_SET_REGISTER,
++						 DP_EDP_BACKLIGHT_CONTROL_MODE_PWM);
++		if (ret != 1)
++			dev_warn(panel->dev, "Cannot restore PWM backlight mode: %d\n", ret);
++	}
++
+ 	return 0;
+ }
+ 
+@@ -941,7 +953,8 @@
+ 		dev_warn(dev, "Expected bpc in {6,8,10} but got: %u\n", desc->bpc);
+ 	}
+ 
+-	if (!panel->base.backlight && panel->aux) {
++	if (!panel->base.backlight && panel->aux &&
++	    !of_machine_is_compatible("samsung,nt545xla")) {
+ 		pm_runtime_get_sync(dev);
+ 		err = drm_panel_dp_aux_backlight(&panel->base, panel->aux);
+ 		pm_runtime_mark_last_busy(dev);

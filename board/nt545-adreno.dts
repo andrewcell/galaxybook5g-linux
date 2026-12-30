@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: BSD-3-Clause
+#include "nt545xla.dts"
+/* Retain Linux SC8180x GPU/GMU bindings until verified on the board. */
+&gpu { status = "okay"; };
+&gmu { status = "okay"; };
+&gpu_zap_shader {
+ firmware-name = "qcom/sc8180x/SAMSUNG/NT545XLA/qcdxkmsuc8180.mbn";
+};

@@ -1,0 +1,24 @@
+--- a/drivers/regulator/qcom-rpmh-regulator.c
++++ b/drivers/regulator/qcom-rpmh-regulator.c
+@@ -276,7 +276,8 @@
+ 	struct rpmh_vreg *vreg = rdev_get_drvdata(rdev);
+ 	int ret, uV = 0;
+ 
+-	if (vreg->voltage_selector < 0) {
++	/* NT545XLA RPMh read requests time out. Keep the 7.0 cached selector. */
++	if (vreg->voltage_selector < 0 && !of_machine_is_compatible("samsung,nt545xla")) {
+ 		ret = _rpmh_regulator_vrm_get_voltage(rdev, &uV);
+ 		if (!ret && uV != 0)
+ 			vreg->voltage_selector = regulator_map_voltage_linear_range(rdev,
+@@ -1961,6 +1962,11 @@
+ 		if (ret < 0)
+ 			return ret;
+ 
++		if (of_machine_is_compatible("samsung,nt545xla")) {
++			dev_info_once(dev, "NT545: using cached RPMh regulator state\n");
++			continue;
++		}
++
+ 		ret = rpmh_regulator_determine_initial_mode(vreg);
+ 		if (ret < 0)
+ 			dev_err(dev, "failed to read initial mode for %s\n",

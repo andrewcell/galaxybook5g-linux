@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: BSD-3-Clause
+#include "nt545-adreno.dts"
+
+/* NT545XLA QPPX routes WLAN to root port 0. WLEN (169) is high at boot. */
+&wifi { status = "disabled"; };
+&pcie2 { status = "disabled"; };
+&pcie2_phy { status = "disabled"; };
+&pcie0 {
+    perst-gpios = <&tlmm 35 GPIO_ACTIVE_LOW>;
+    pinctrl-names = "default";
+    pinctrl-0 = <&nt545_pcie0_default>;
+    status = "okay";
+};
+&pcie0_phy {
+    vdda-phy-supply = <&vreg_l5e_0p88>;
+    vdda-pll-supply = <&vreg_l3c_1p2>;
+    status = "okay";
+};
+&tlmm {
+    nt545_pcie0_default: nt545-pcie0-default-state {
+        clkreq-pins {
+            pins = "gpio36";
+            function = "pci_e0";
+            bias-pull-up;
+        };
+        reset-n-pins {
+            pins = "gpio35";
+            function = "gpio";
+            drive-strength = <2>;
+            output-low;
+            bias-pull-down;
+        };
+    };
+};

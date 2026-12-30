@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: GPL-2.0
+/dts-v1/;
+/plugin/;
+/* N DTB only. SMMU and GIC phandles checked against live DT. */
+&{/soc@0} {
+ ntbam: dma-controller@17184000 {
+  compatible="qcom,bam-v1.7.4","qcom,bam-v1.7.0";
+  reg=<0 0x17184000 0 0x2a000>;
+  interrupt-parent=<1>; interrupts=<0 164 4>;
+  qcom,controlled-remotely; num-channels=<23>;
+  qcom,ee=<1>; qcom,num-ees=<4>; #dma-cells=<1>;
+  iommus=<0x2d 0x1b46 8>;
+ };
+ slim-ngd@171c0000 {
+  compatible="qcom,slim-ngd-v2.1.0";
+  reg=<0 0x171c0000 0 0x2c000>;
+  interrupt-parent=<1>; interrupts=<0 163 4>;
+  dmas=<&ntbam 3>,<&ntbam 4>; dma-names="rx","tx";
+  iommus=<0x2d 0x1b46 8>;
+  #address-cells=<1>; #size-cells=<0>;
+  slim@1 { reg=<1>; #address-cells=<2>; #size-cells=<0>; };
+ };
+};
+&{/soc@0/remoteproc@17300000/glink-edge/apr} {
+ service@4 {
+  compatible="qcom,q6afe"; reg=<4>;
+  qcom,protection-domain="avs/audio","msm/adsp/audio_pd";
+  clocks { compatible="qcom,q6afe-clocks"; #clock-cells=<2>; };
+  dais { compatible="qcom,q6afe-dais"; #sound-dai-cells=<1>;
+   #address-cells=<1>; #size-cells=<0>;
+   dai@2 { reg=<2>; }; dai@3 { reg=<3>; };
+  };
+ };
+ service@7 {
+  compatible="qcom,q6asm"; reg=<7>;
+  qcom,protection-domain="avs/audio","msm/adsp/audio_pd";
+  dais { compatible="qcom,q6asm-dais"; #sound-dai-cells=<1>;
+   iommus=<0x2d 0x1b21 0>; #address-cells=<1>; #size-cells=<0>;
+   dai@0 { reg=<0>; }; dai@1 { reg=<1>; };
+  };
+ };
+ service@8 {
+  compatible="qcom,q6adm"; reg=<8>;
+  qcom,protection-domain="avs/audio","msm/adsp/audio_pd";
+  routing { compatible="qcom,q6adm-routing"; #sound-dai-cells=<0>; };
+ };
+};

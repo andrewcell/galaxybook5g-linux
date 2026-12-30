@@ -1,0 +1,15 @@
+/build/
+/out/
+*.tar*
+*.zip
+*.img
+*.ko
+*.efi
+*.dtb
+*.dtbo
+*.mbn
+*.bin
+*.log
+*.key
+*.pem
+.env*

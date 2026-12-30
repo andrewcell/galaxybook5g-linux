@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include <X11/Xlib.h>
+#include <X11/extensions/XInput2.h>
+#include <dlfcn.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#define LOAD(lib, name)                                                        \
+  __typeof__(&name) p##name = dlsym(lib, #name);                               \
+  if (!p##name)                                                                \
+  return 2
+int main() {
+  void *x = dlopen("libX11.so.6", RTLD_NOW),
+       *xi = dlopen("libXi.so.6", RTLD_NOW);
+  LOAD(x, XOpenDisplay);
+  LOAD(x, XGrabKey);
+  LOAD(x, XNextEvent);
+  LOAD(x, XInternAtom);
+  LOAD(x, XSync);
+  LOAD(x, XFree);
+  LOAD(xi, XIQueryDevice);
+  LOAD(xi, XIFreeDeviceInfo);
+  LOAD(xi, XIGetProperty);
+  LOAD(xi, XIChangeProperty);
+  Display *d = pXOpenDisplay(NULL);
+  if (!d)
+    return 1;
+  if (system("xmodmap -e 'add mod3 = XF86Launch6'"))
+    return 3;
+  for (int i = 68; i <= 74; i++)
+    for (int m = 0; m < 4; m++)
+      pXGrabKey(d, i,
+                Mod3Mask | ((m & 1) ? LockMask : 0) | ((m & 2) ? Mod2Mask : 0),
+                DefaultRootWindow(d), False, GrabModeAsync, GrabModeAsync);
+  pXSync(d, False);
+  puts("ready");
+  fflush(stdout);
+  for (;;) {
+    XEvent e;
+    pXNextEvent(d, &e);
+    if (e.type != KeyPress)
+      continue;
+    int k = e.xkey.keycode - 66;
+    printf("Fn F%d\n", k);
+    fflush(stdout);
+    if (k >= 6 && k <= 8) {
+      static Time lastMute;
+      if (k == 6 && lastMute && e.xkey.time - lastMute < 450) {
+        lastMute = e.xkey.time;
+        continue;
+      }
+      if (k == 6)
+        lastMute = e.xkey.time;
+      const char *cmd =
+          k == 6   ? "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
+          : k == 7 ? "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"
+                   : "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+ -l 1.0";
+      if (system(cmd) == 0)
+        system("notify-send -t 1000 -h "
+               "string:x-canonical-private-synchronous:nt545-volume Audio "
+               "\"$(wpctl get-volume @DEFAULT_AUDIO_SINK@)\"");
+    } else if (k == 2 || k == 3) {
+      FILE *f = popen("LC_ALL=C xrandr --verbose | awk '/^eDP-1 "
+                      "connected/{a=1} a&&/Brightness:/{print $2;exit}'",
+                      "r");
+      double b = 1;
+      if (!f)
+        continue;
+      int ok = fscanf(f, "%lf", &b);
+      pclose(f);
+      if (ok != 1)
+        continue;
+      b += k == 2 ? -.1 : .1;
+      if (b < .3)
+        b = .3;
+      if (b > 1)
+        b = 1;
+      char cmd[100];
+      snprintf(cmd, sizeof cmd, "xrandr --output eDP-1 --brightness %.2f", b);
+      system(cmd);
+    } else if (k == 4)
+      system("xfce4-display-settings --minimal &");
+    else if (k == 5) {
+      int n;
+      XIDeviceInfo *a = pXIQueryDevice(d, XIAllDevices, &n);
+      Atom prop = pXInternAtom(d, "Device Enabled", False);
+      for (int i = 0; a && i < n; i++)
+        if (strstr(a[i].name, "nt545tp 14E5:650E Touchpad")) {
+          Atom t;
+          int fmt;
+          unsigned long cnt, left;
+          unsigned char *v = NULL;
+          if (!pXIGetProperty(d, a[i].deviceid, prop, 0, 1, False,
+                              AnyPropertyType, &t, &fmt, &cnt, &left, &v) &&
+              cnt == 1 && fmt == 8) {
+            *v = !*v;
+            pXIChangeProperty(d, a[i].deviceid, prop, t, 8, PropModeReplace, v,
+                              1);
+            pXSync(d, False);
+          }
+          if (v)
+            pXFree(v);
+        }
+      if (a)
+        pXIFreeDeviceInfo(a);
+    }
+  }
+}

@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+test "$(uname -r)" = 7.4.0-nt545n
+dev=/sys/bus/platform/devices/880000.i2c
+test -d "$dev"
+if ! test -L "$dev/driver"; then
+ test -d /sys/module/tcpdbus || modprobe tcpdbus
+ echo 880000.i2c >/sys/bus/platform/drivers_probe
+fi
+test -L "$dev/driver"
+modprobe hid-multitouch
+test -d /sys/module/nt545tp || modprobe nt545tp
+grep -q 'nt545tp .* Touchpad' /proc/bus/input/devices

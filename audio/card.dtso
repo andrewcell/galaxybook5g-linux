@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: GPL-2.0
+/dts-v1/;
+/plugin/;
+&{/soc@0/slim-ngd@171c0000/slim@1} {
+ iface: ifd@0,0 { compatible="slim217,250"; reg=<0 0>; };
+ wc: codec@1,0 {
+  compatible="slim217,250"; reg=<1 0>;
+  slim-ifc-dev=<&iface>; #sound-dai-cells=<1>;
+  interrupts-extended=<0x34 123 4>;
+  interrupt-controller; #interrupt-cells=<1>; #address-cells=<1>; #size-cells=<1>;
+  reset-gpios=<0x34 143 0>;
+  clocks=<0x29 2>; clock-names="extclk";
+  #clock-cells=<0>; clock-frequency=<9600000>; clock-output-names="mclk";
+  vdd-buck-supply=<0x9e>; vdd-buck-sido-supply=<0x9e>;
+  vdd-tx-supply=<0x9e>; vdd-rx-supply=<0x9e>; vdd-io-supply=<0x9e>;
+  qcom,micbias1-microvolt=<1800000>; qcom,micbias2-microvolt=<1800000>;
+  qcom,micbias3-microvolt=<1800000>; qcom,micbias4-microvolt=<1800000>;
+ };
+};
+&{/} {
+ sound {
+  compatible="samsung,nt545-audio";
+  model="NT545";
+  audio-routing="RX_BIAS","MCLK","Headphone Jack","HPHL","Headphone Jack","HPHR";
+  slimcap-dai-link { link-name="SLIM Capture"; cpu {sound-dai=<0x9f 3>;}; platform {sound-dai=<0xa1>;}; codec {sound-dai=<&wc 1>;}; };
+  slim-dai-link { link-name="SLIM Playback"; cpu {sound-dai=<0x9f 2>;}; platform {sound-dai=<0xa1>;}; codec {sound-dai=<&wc 0>;}; };
+  mm2-dai-link { link-name="MultiMedia2"; cpu {sound-dai=<0xa0 1>;}; };
+  mm1-dai-link { link-name="MultiMedia1"; cpu {sound-dai=<0xa0 0>;}; };
+ };
+};

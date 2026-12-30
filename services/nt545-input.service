@@ -1,0 +1,11 @@
+[Unit]
+Description=Galaxy Book Go internal keyboard and touchpad
+ConditionKernelVersion=7.4.0-nt545n
+After=systemd-udev-trigger.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/modprobe nt545kbd
+ExecStart=/usr/local/lib/nt545/touchpad
+RemainAfterExit=yes
+[Install]
+WantedBy=multi-user.target

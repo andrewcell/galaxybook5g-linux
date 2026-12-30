@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=NT545 Fn keys
+Exec=/usr/local/bin/nt545-keys
+OnlyShowIn=XFCE;
+Terminal=false

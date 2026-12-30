@@ -1,0 +1,28 @@
+# NT545 audio bring-up
+
+The test machine boots with the N-AUDIO tree. The remote processor loads the Samsung ADSP image, QRTR over SMD connects to IPCRTR, and the Qualcomm protection domain mapper exposes the audio services. Service IDs 3, 4, 7 and 8 responded. The SLIMbus controller at 0x171c0000 reported its master and both WCD934x addresses responded after reset on GPIO 143. The codec reported major 0x108 and minor 0x1.
+
+The final DTB must list the two MultiMedia links before the SLIM links. The overlay source uses reverse order because libfdt inserts nodes at the front. Earlier builds failed with missing DAPM widgets. An in-place reprobe after that failure caused a kernel oops. Reboot with a corrected tree instead.
+
+## Playback check
+
+On Arch Linux ARM install alsa-utils, alsa-ucm-conf, pipewire-audio, pipewire-alsa, pipewire-pulse and wireplumber. Check that `aplay -l` shows NT545 and MultiMedia2 before installing the profile. The following commands assume a fresh installation and the same card long name as the tested machine.
+
+```sh
+u=/usr/share/alsa/ucm2
+sudo install -Dm644 audio/ucm/NT545.conf "$u/Qualcomm/NT545/NT545.conf"
+sudo install -Dm644 audio/ucm/HiFi.conf "$u/Qualcomm/NT545/HiFi.conf"
+sudo mkdir -p "$u/conf.d/sdm845"
+sudo ln -s ../../Qualcomm/NT545/NT545.conf \
+  "$u/conf.d/sdm845/SAMSUNGELECTRONICSCO.LTD.-GalaxyBookGo5G-2.1-NT545XLA_KU28S.conf"
+alsaucm -c hw:NT545 list _verbs
+systemctl --user restart wireplumber
+wpctl status
+aplay -D default -f S16_LE -r 48000 -c 2 -d 3 /dev/zero
+```
+
+During playback, check the PipeWire sink and /proc/asound/NT545/pcm1p/sub0/status. A moving hw_ptr confirms PCM transfer. It cannot confirm sound at the jack. Device 0 alone failed to open during testing. Device 1 ran with both MultiMedia mixer switches enabled and RX2/RX3 selected.
+
+## Speakers
+
+The Windows driver assigns AMP_MODE_CON to GPIO resource index 1, corresponding to GPIO 165 in the board ACPI table. A short test showed both LINEOUT paths active but produced no audible tone. The public profile leaves the amplifier alone. The amplifier model, signal routing and safe gain limits need independent confirmation. Do not transplant an amplifier configuration from a different laptop.
