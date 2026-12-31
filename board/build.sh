@@ -28,4 +28,15 @@ dtc -q -I dts -O dtb nt545.dtso -o nt.dtbo
 fdtoverlay -i Nt545N.dtb -o N-audio.dtb nt.dtbo
 bash card.sh
 echo 'f01d0eaa4faa780acee971c57c6bc498369f33c7cea3ce3cef9f7a73dd4a0de9  Nt545NA.dtb' | sha256sum -c
+# The CPU's own table also has these two steps. The driver drops steps that are
+# missing here. The bandwidth values are those of the 2995.2 MHz step.
+for f in Nt545N.dtb Nt545NA.dtb; do
+  for hz in 3072000000 3148800000; do
+    o=/opp-table-cpu4/opp-$hz
+    fdtput -c "$f" $o
+    fdtput -t u "$f" $o opp-hz 0 $hz
+    fdtput -t u "$f" $o opp-peak-kBps 8368000 51609600
+  done
+done
+echo '54efa4e1755903d8af74445a438f2799768e6412ae40a54982c2609fb9b44abd  Nt545N.dtb' | sha256sum -c
 cp Nt545N.dtb Nt545NA.dtb ../../out/

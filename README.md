@@ -52,7 +52,7 @@ The driver column includes kernel drivers and relevant user-space tools. Candida
 | AC adapter and charging | 🔴 No charging observed | Charger controller unidentified | The pack continued discharging with the adapter connected. The monitor does not control charging. |
 | Lid switch | 🔴 Unverified | — | Check close and open events before enabling automatic suspend. |
 | Power button | 🟠 Partial | `qcom-pon`, `pm8941-pwrkey` | The input device registered. Physical short-press behavior is unverified. |
-| CPU frequency scaling | 🟠 Partial | `qcom-cpufreq-hw` | Two CPU frequency policies were registered. Frequency transitions under load need testing. |
+| CPU frequency scaling | 🟢 Working | `qcom-cpufreq-hw` | Both clusters change speed with load: 300 to 1766 MHz and 826 to 3149 MHz. All eight cores held the top speed for 28 seconds at up to 69 °C without throttling. Longer loads are not yet tested. |
 | Thermal monitoring | 🟠 Partial | `qcom-tsens` | Thermal zones reported temperatures. Throttling remains unverified. |
 | Touchpad gestures | 🔴 Unverified | `hid_multitouch`, libinput | Verify two-finger scrolling, tapping and palm rejection. |
 
