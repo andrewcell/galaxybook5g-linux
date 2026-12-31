@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/dts-v1/;
+/plugin/;
+&{/soc@0/geniqup@cc0000/i2c@c88000} {
+ clock-frequency = <100000>;
+ status = "okay";
+};

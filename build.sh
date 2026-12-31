@@ -23,11 +23,12 @@ case ${1:-all} in
      cp "$m"/* build/"$m"/
      make -C "$k" M="$root/build/$m" modules
    done
+   bash power/build.sh
    bash audio/machine.sh
    r=$(cat "$k/include/config/kernel.release")
    dest=out/lib/modules/$r
    mkdir -p "$dest/extra"
-   cp build/{keyboard,trackpad,naudio}/*.ko "$dest/extra/"
+   cp build/{keyboard,trackpad,naudio,power}/*.ko "$dest/extra/"
    if [[ -L $dest/build ]]; then unlink "$dest/build"; fi
    depmod -b out -F "$k/System.map" -e "$r"
    [[ ${1:-all} != kernel ]] || exit 0

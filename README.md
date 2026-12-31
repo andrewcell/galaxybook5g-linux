@@ -48,10 +48,10 @@ The driver column includes kernel drivers and relevant user-space tools. Candida
 | Volume keys | 🟠 Partial | [nt545-keys](hotkeys/ntkeys.c), WirePlumber | XFCE maps Fn+F6 to mute and Fn+F7/F8 to volume down/up. A volume-down event was observed. |
 | Suspend and resume | 🔴 Unverified | Linux PM core, platform firmware | No sleep and wake cycle recorded. |
 | Real-time clock (RTC) | 🔴 Unavailable | `rtc-pm8xxx` (disabled) | No RTC device was registered. |
-| Battery gauge | 🔴 Unavailable | — | No battery was registered in the power supply subsystem. |
-| AC adapter and charging | 🔴 No status reporting | — | No power supply device was registered. Physical charging remains unverified. |
+| Battery gauge | 🟢 Working | [nt545bat](power/nt545bat.c), UPower | Reads capacity, voltage, current, temperature and cycle count directly from the pack. |
+| AC adapter and charging | 🔴 No charging observed | Charger controller unidentified | The pack continued discharging with the adapter connected. The monitor does not control charging. |
 | Lid switch | 🔴 Unverified | — | Check close and open events before enabling automatic suspend. |
-| Power button | 🔴 Unverified | `pm8941-pwrkey` (configured) | Check short-press events in the desktop session. |
+| Power button | 🟠 Partial | `qcom-pon`, `pm8941-pwrkey` | The input device registered. Physical short-press behavior is unverified. |
 | CPU frequency scaling | 🟠 Partial | `qcom-cpufreq-hw` | Two CPU frequency policies were registered. Frequency transitions under load need testing. |
 | Thermal monitoring | 🟠 Partial | `qcom-tsens` | Thermal zones reported temperatures. Throttling remains unverified. |
 | Touchpad gestures | 🔴 Unverified | `hid_multitouch`, libinput | Verify two-finger scrolling, tapping and palm rejection. |
@@ -73,7 +73,7 @@ The driver column includes kernel drivers and relevant user-space tools. Candida
 
 ## Build
 
-Use Linux with Bash, Clang/LLVM including LLD, GNU make, GCC host tools, bc, bison, flex, patch, pkg-config, libelf and OpenSSL development headers, kmod, hexdump, xz, gzip, tar and device-tree-compiler with the libfdt tools.
+Use Linux with Bash, Clang/LLVM including LLD, GNU make, GCC host tools, bc, bison, flex, patch, pkg-config, libelf and OpenSSL development headers, kmod, hexdump, xxd, xz, gzip, tar and device-tree-compiler with the libfdt tools.
 
 1. Obtain the original **linux-7.4.tar.xz** archive from [kernel.org](https://www.kernel.org/). Check the upstream signature. The local SHA-256 pins the source used here.
 2. Put the archive in `build/` at the repository root.

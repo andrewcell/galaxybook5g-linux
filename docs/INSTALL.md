@@ -41,3 +41,18 @@ install -Dm644 hotkeys/nt545-keys.desktop "$HOME/.config/autostart/nt545-keys.de
 Log in again. Fn maps to XF86Launch6 on the tested keyboard. The helper adds it to Mod3. F2/F3 adjust gamma brightness, F4 opens display settings, F5 toggles the touchpad, F6 toggles mute and F7/F8 adjust output volume in 5% steps. Other keyboards or layouts may map these keys differently.
 
 For Firefox rendering problems, close all Firefox windows and test `env MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink firefox`. Keep this override local to the browser. Check about:support and test actual rendering before keeping it.
+
+## Battery monitor and power button
+
+Install the matching kernel modules and run depmod first. This optional service enables the NT545XLA battery bus at 100 kHz and registers the Smart Battery at address 0x0b. Use it only with the supplied NT545XLA device tree. The overlay stays loaded until reboot. Avoid a second battery provider for the same pack.
+
+```sh
+sudo install -Dm755 power/nt545-power /usr/local/sbin/nt545-power
+sudo install -Dm644 power/nt545-power.service /etc/systemd/system/nt545-power.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now nt545-power.service
+cat /sys/class/power_supply/nt545-battery/{status,capacity,current_now}
+upower -e
+```
+
+A negative current indicates discharge. The driver reads the pack every 15 seconds without changing charge settings. USB-C power negotiation and charger control remain unsupported. If UPower missed the battery on first registration, restart upower.service. Disable nt545-power.service before rebooting to revert the runtime overlay.

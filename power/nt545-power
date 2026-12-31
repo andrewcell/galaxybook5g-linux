@@ -1,0 +1,20 @@
+#!/bin/bash
+set -eu
+grep -aq 'samsung,nt545xla' /proc/device-tree/compatible
+modprobe qcom-pon
+base=/sys/bus/platform/devices/c88000.i2c
+if [[ ! -d $base ]]; then modprobe nt545bus; fi
+modprobe nt545bat
+for i in {1..40}; do
+    for bus in "$base"/i2c-*; do
+        [[ -e $bus/new_device ]] || continue
+        n=${bus##*-}
+        if [[ ! -e /sys/bus/i2c/devices/$n-000b ]]; then
+            echo nt545bat 0x0b >"$bus/new_device"
+        fi
+        [[ -r /sys/class/power_supply/nt545-battery/capacity ]] && exit 0
+    done
+    sleep 0.25
+done
+echo "Smart Battery unavailable" >&2
+exit 1
