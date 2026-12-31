@@ -15,6 +15,8 @@ sudo install -Dm644 audio/ucm/HiFi.conf "$u/Qualcomm/NT545/HiFi.conf"
 sudo mkdir -p "$u/conf.d/sdm845"
 sudo ln -s ../../Qualcomm/NT545/NT545.conf \
   "$u/conf.d/sdm845/SAMSUNGELECTRONICSCO.LTD.-GalaxyBookGo5G-2.1-NT545XLA_KU28S.conf"
+sudo install -Dm644 audio/51-nt545-speaker.conf \
+  /etc/wireplumber/wireplumber.conf.d/51-nt545-speaker.conf
 alsaucm -c hw:NT545 list _verbs
 systemctl --user restart wireplumber
 wpctl status
@@ -23,13 +25,23 @@ aplay -D default -f S16_LE -r 48000 -c 2 -d 3 /dev/zero
 
 During playback, check the PipeWire sink and /proc/asound/NT545/pcm1p/sub0/status. A moving hw_ptr confirms PCM transfer. It cannot confirm sound at the jack. Device 0 alone failed to open during testing. Device 1 ran with both MultiMedia mixer switches enabled and RX2/RX3 selected.
 
-With the clock patch, a listener confirmed headphone playback at 48 kHz, 16-bit stereo on PCM device 1. Jack detection tracked insertion and removal. The UCM profile exposes only headphones.
+With the clock patch, a listener confirmed headphone playback at 48 kHz, 16-bit stereo on PCM device 1. Jack detection tracked insertion and removal. Without the speaker amplifiers in the device tree, as in this repository, the UCM profile exposes only headphones.
+
+The WirePlumber file makes both outputs use 16-bit samples. PipeWire otherwise opens the device as S24_LE, and the DSP plays that about 48 dB too quietly: a -20 dBFS tone measured -94 dB inside the codec, against -50 dB with S16_LE at the same settings. Turn the headphone volume down before you install it. The cause in the QDSP6 drivers has not been found.
 
 ## Speakers
 
-The Windows driver assigns AMP_MODE_CON to GPIO resource index 1, corresponding to GPIO 165 in the board ACPI table. A short test showed both LINEOUT paths active but produced no audible tone. The public profile leaves the amplifier alone. The amplifier model, signal routing and safe gain limits need independent confirmation. Do not transplant an amplifier configuration from a different laptop.
+Both internal speakers work on the test machine with drivers and a device tree that are not in this repository yet. This is what was missing:
 
-Both SLIM RX2/RX3 and RX0/RX1 produced no audible tone through the internal speakers. On RX0/RX1, PCM playback was running and both LINEOUT paths were active. The mixer state matched the pre-test snapshot after restoration, and GPIO 165 returned low.
+- The speakers are not on the line outputs. The codec drives them through its digital speaker channels, RX7 (left) and RX8 (right), and a SoundWire bus with two WSA881x amplifiers at addresses 3 and 4. Codec GPIO 1 and 2 are their power-down pins.
+- GPIO 163 switches the power of the amplifiers' output stages. It appears only in the power table of the ACPI audio device. Without it the amplifiers answer normally on the bus but put out no voltage. The Windows driver also raises GPIO 165 (AMP_MODE_CON) for the speakers, so both are set while the speakers are in use.
+- The SoundWire controller must be fully restarted after the amplifiers were powered down, also before their first use after boot. Otherwise they keep reset settings and stay silent.
+
+The voltage feedback of the amplifiers confirmed both channels: with test tones of -50, -40 and -30 dBFS the output followed in 10 dB steps, each side with only its own tone.
+
+Linux has no protection for these speakers. The Windows driver package has temperature and excursion settings for them. The profile keeps the codec's speaker volume at 74 (-10 dB). At that level the amplifier chips stayed at 44 to 46 °C during about 25 seconds of music. Longer playback, the speaker coils and higher levels are untested. Do not copy the amplifier setup to a different laptop.
+
+Earlier tests used the line outputs. The clock diagnostic below still describes them.
 
 ## Clock diagnostic
 
