@@ -31,13 +31,13 @@ The driver column includes kernel drivers and relevant user-space tools. Candida
 | Feature | Status | Driver or software | Test result or limitation |
 | --- | --- | --- | --- |
 | Built-in display | 🟢 Working | `msm_dpu`, MSM eDP, [panel-edp](patches/panel-edp.c.patch) | The eDP panel displayed the XFCE desktop using firmware PWM settings. |
-| Brightness keys | 🟠 Partial | [nt545-keys](hotkeys/ntkeys.c), XRandR | Fn+F2 and Fn+F3 change the image through XRandR. Hardware backlight control remains unverified. |
+| Brightness keys | 🟠 Partial | [nt545-keys](hotkeys/ntkeys.c), XRandR | In this repository, Fn+F2 and Fn+F3 only dim the image through XRandR. A newer helper that sets the hardware backlight through logind worked on the laptop and is not yet included. |
 | XFCE desktop | 🟢 Working | Xorg, DRM/KMS (`msm`) | The desktop opened and applications launched. |
 | OpenGL | 🟢 Working | `msm` / `adreno`, Mesa Freedreno | Mesa Freedreno rendered on the Adreno 680. |
 | Vulkan | 🟢 Working | `msm` / `adreno`, Mesa Turnip | Mesa Turnip ran on the Adreno 680. |
 | Firefox | 🟠 Partial | Mesa Zink, Turnip | A separate Zink configuration resolved the black window. Browser GPU acceleration needs independent verification. |
-| Hardware backlight control | 🔴 Not implemented | — | The current brightness shortcut only adjusts the displayed image. |
-| Hardware video decoding | 🔴 Unverified | Candidate — Qualcomm Venus (V4L2) | Confirm hardware decoding during video playback. |
+| Hardware backlight control | 🟠 Partial | `nt545bl` for the PMC8180C PWM (not yet in this repository) | Visible brightness changes confirmed between about 7% and 100% PWM duty. The module loads at boot and the level is restored after a reboot. |
+| Hardware video decoding | 🟠 Partial | `venus` with the [Surface Pro X SQ2 patches](https://github.com/robertijtsma/surface-pro-x-sq2-linux) adapted to this board, FFmpeg V4L2 M2M (not yet in this repository) | Short 1080p H.264 and HEVC clips decoded with output identical to software decoding, also after a reboot. It needs the decoder firmware from the laptop's own Windows installation, which is not provided here, and an FFmpeg fix for frames lost at the start. Firefox still decodes in software. VP9, 10-bit, 4K and long playback are untested. A build of this repository has no video decoder. |
 
 ### Input and power management
 
@@ -49,7 +49,7 @@ The driver column includes kernel drivers and relevant user-space tools. Candida
 | Suspend and resume | 🔴 Unverified | Linux PM core, platform firmware | No sleep and wake cycle recorded. |
 | Real-time clock (RTC) | 🔴 Unavailable | `rtc-pm8xxx` (disabled) | No RTC device was registered. |
 | Battery gauge | 🟢 Working | [nt545bat](power/nt545bat.c), UPower | Reads capacity, voltage, current, temperature and cycle count directly from the pack. |
-| AC adapter and charging | 🔴 No charging observed | Charger controller unidentified | The pack continued discharging with the adapter connected. The monitor does not control charging. |
+| AC adapter and charging | 🟠 Partial | `nt545chg` for the TI BQ25710 (not yet in this repository) | Port A with a 12 V / 3 A USB-PD adapter charged at about 515 mA, limited to 512 mA nominal, and resumed after two reconnects. Charging stopped by itself at 100%, and the charger came back after a reboot with the adapter attached and a full battery. Faster charging, booting with a partly charged battery, suspend and the second port are unverified. A build of this repository does not charge the battery. |
 | Lid switch | 🔴 Unverified | — | Check close and open events before enabling automatic suspend. |
 | Power button | 🟠 Partial | `qcom-pon`, `pm8941-pwrkey` | The input device registered. Physical short-press behavior is unverified. |
 | CPU frequency scaling | 🟢 Working | `qcom-cpufreq-hw` | Both clusters change speed with load: 300 to 1766 MHz and 826 to 3149 MHz. All eight cores held the top speed for 28 seconds at up to 69 °C without throttling. Longer loads are not yet tested. |
@@ -61,7 +61,7 @@ The driver column includes kernel drivers and relevant user-space tools. Candida
 | Feature | Status | Driver or software | Test result or limitation |
 | --- | --- | --- | --- |
 | Wi-Fi | 🟠 Partial | `ath11k_pci`, `ath11k` | The QCA639x on PCIe 0 scanned for networks. Connectivity and throughput were not verified in this test. |
-| Bluetooth | 🔴 Unavailable | — | No Bluetooth controller was registered on this boot. |
+| Bluetooth | 🟠 Partial | `hci_uart` with `btqca` for the QCA6390, `nt545bt` to enable the chip, BlueZ (not yet in this repository) | The controller starts at boot with its factory address. A Bluetooth LE mouse and a classic Bluetooth headset were paired and work. Wi-Fi scanning still works alongside it. Reconnecting after a reboot, the headset microphone and suspend are not yet verified. |
 | LTE / 5G modem | 🟠 Partial | `mhi_pci_generic`, `mhi_wwan_ctrl` | The X55 appeared on PCIe 3. MBIM commands timed out and no data session was established. |
 | Headphones | 🟢 Working | [nt545audio](audio/machine.sh), `snd_soc_wcd934x`, [UCM](audio/ucm/HiFi.conf) | Audible 3.5 mm playback confirmed at 48 kHz with the clock patch. |
 | Built-in speakers | 🔴 No sound | `snd_soc_wcd934x`, external amp unknown | The tone remained inaudible after the clock patch. See [audio diagnostics](docs/AUDIO.md). |
