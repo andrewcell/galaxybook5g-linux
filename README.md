@@ -19,7 +19,7 @@ The driver column includes kernel drivers and relevant user-space tools. Candida
 | Feature | Status | Driver or software | Test result or limitation |
 | --- | --- | --- | --- |
 | USB boot | 🟢 Working | systemd-boot, EFI stub, `xhci-hcd` | Arch Linux ARM booted from USB. |
-| Internal UFS storage | 🔴 Disabled | `ufs-qcom` (disabled), `phy-qcom-qmp-ufs` | The USB test build disables the UFS host and PHY and omits `CONFIG_SCSI_UFS_QCOM`. |
+| Internal UFS storage | 🟠 Partial, read only | `ufs-qcom` with a guard that refuses writes (not yet in this repository) | In a separate check the 256 GB Samsung KLUEG8UHDC came up on the first try. The Windows partition table was readable and the health data showed no wear warning. No write was attempted and it is off in normal boots. The build of this repository disables the UFS host and PHY and omits `CONFIG_SCSI_UFS_QCOM`. The power supplies in the device tree still need correcting before regular use. |
 | USB mass storage | 🟢 Working | `usb-storage`, `sd_mod` | The running system mounted its root filesystem from a USB drive. |
 | Internal installation | 🔴 Not implemented | `ufs-qcom` (disabled), EFI stub | The installer and boot flow for internal UFS are not provided. |
 | microSD reader | 🔴 Unverified | USB card reader candidate (`usb-storage`) | Verify card insertion, read/write access and safe removal. |
