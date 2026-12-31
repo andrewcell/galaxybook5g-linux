@@ -47,7 +47,7 @@ The driver column includes kernel drivers and relevant user-space tools. Candida
 | Touchpad | 🟢 Working | [tcpdbus](trackpad/tcpdbus.c), [nt545tp](trackpad/nt545tp.c), `hid_multitouch` | The multitouch driver loaded and pointer movement worked. |
 | Volume keys | 🟠 Partial | [nt545-keys](hotkeys/ntkeys.c), WirePlumber | XFCE maps Fn+F6 to mute and Fn+F7/F8 to volume down/up. A volume-down event was observed. |
 | Suspend and resume | 🔴 Unverified | Linux PM core, platform firmware | No sleep and wake cycle recorded. |
-| Real-time clock (RTC) | 🔴 Unavailable | `rtc-pm8xxx` (disabled) | No RTC device was registered. |
+| Real-time clock (RTC) | 🟠 Partial | `nt545rtc` for the PMC8180 counter (not yet in this repository) | The clock is right before the network is up, also after a reboot. The driver only reads the counter and keeps the date offset in Linux. A full power-off is not yet tested, and wake alarms are not supported. |
 | Battery gauge | 🟢 Working | [nt545bat](power/nt545bat.c), UPower | Reads capacity, voltage, current, temperature and cycle count directly from the pack. |
 | AC adapter and charging | 🟠 Partial | `nt545chg` for the TI BQ25710 (not yet in this repository) | Port A with a 12 V / 3 A USB-PD adapter charged at about 515 mA, limited to 512 mA nominal, and resumed after two reconnects. Charging stopped by itself at 100%, and the charger came back after a reboot with the adapter attached and a full battery. Faster charging, booting with a partly charged battery, suspend and the second port are unverified. A build of this repository does not charge the battery. |
 | Lid switch | 🔴 Unverified | — | Check close and open events before enabling automatic suspend. |
