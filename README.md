@@ -23,8 +23,8 @@ The driver column includes kernel drivers and relevant user-space tools. Candida
 | USB mass storage | 🟢 Working | `usb-storage`, `sd_mod` | The running system mounted its root filesystem from a USB drive. |
 | Internal installation | 🔴 Not implemented | `ufs-qcom` (disabled), EFI stub | The installer and boot flow for internal UFS are not provided. |
 | microSD reader | 🟢 Working | `sdhci-msm`, [nt545sd](microsd/nt545sd.c) | A 32 GB card was read and written with matching checksums at 7 to 30 MB/s and recognised again after each insertion. A timer starts the reader 90 seconds after boot. Cards of 64 GB and more and suspend are untested. |
-| USB-C peripherals | 🟢 Working | `dwc3-qcom-legacy`, `xhci-hcd`, [nt545usbc](usbc/nt545usbc.c) | A card reader came up at 5 Gbps on both ports in both plug directions and read at 69 MB/s. It also works when plugged in at boot and while the other port charges. One USB stick kept disconnecting before the driver existed and was not tested again. Hubs, drives that need a lot of power and suspend are untested. |
-| USB-C external display | 🔴 Not implemented | Candidate — MSM DisplayPort, Type-C Alt Mode | The USB-C driver sets up USB only. DisplayPort Alt Mode needs more work in the kernel and the device tree. |
+| USB-C peripherals | 🟢 Working | `dwc3-qcom-legacy`, `xhci-hcd`, [nt545usbc](usbc/nt545usbc.c) | A card reader came up at 5 Gbps on both ports in both plug directions and read at 69 MB/s. It also works when plugged in at boot and while the other port charges. A dock with a USB 3 hub and a network adapter works as well. One USB stick kept disconnecting before the driver existed and was not tested again. With a charger on port B at boot, USB on that port stays off until the next boot. Drives that need a lot of power and suspend are untested. |
+| USB-C external display | 🟠 Partial | `msm_dp`, [nt545usbc](usbc/nt545usbc.c) | One HDMI dock showed 3840x2160 at 30 Hz on both ports, next to the internal panel, with USB 3 and the dock's network adapter in use. It also works when plugged in at boot and while the other port charges. The driver uses two lanes, so 4K at 60 Hz is not available. Other adapters and modes, sound over the cable and suspend are untested. |
 
 ### Display, graphics and desktop
 
@@ -94,6 +94,7 @@ The first build extracts and patches the kernel. Subsequent builds reuse `build/
 | `out/Nt545NA.dtb` | Adds the experimental WCD934x sound card |
 | `out/Nt545N-snd.dtb` | `Nt545N.dtb` with the sound card and the internal speakers, for use with the extra drivers |
 | `out/Nt545N-usbc.dtb` | `Nt545N-snd.dtb` with orientation switching for the USB-C ports |
+| `out/Nt545N-dp.dtb` | `Nt545N-usbc.dtb` with monitor outputs on the USB-C ports |
 | `out/lib/modules/7.4.0-nt545n/` | Matching kernel modules and board drivers |
 | `out/extras/` | Modules from `extras.sh` |
 

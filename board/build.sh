@@ -52,4 +52,12 @@ echo '92f28c17ba5c666b5df2633076e3c5a1c2ded401e71810de204720a834b11433  Nt545N-s
 cp Nt545N-snd.dtb Nt545N-usbc.dtb
 for p in 88e8000 88ee000; do fdtput Nt545N-usbc.dtb /soc@0/phy@$p orientation-switch; done
 echo 'f15c41c11e7cb8fee302ce12249ee340130109d9a8082e5dd9f495bc3c78e79a  Nt545N-usbc.dtb' | sha256sum -c
-cp Nt545N.dtb Nt545NA.dtb Nt545N-snd.dtb Nt545N-usbc.dtb ../../out/
+# The two DisplayPort controllers of the USB-C ports. Two lanes leave room for USB 3.
+cp Nt545N-usbc.dtb Nt545N-dp.dtb
+for a in ae90000 ae98000; do
+  n=/soc@0/display-subsystem@ae00000/displayport-controller@$a
+  fdtput -t s Nt545N-dp.dtb $n status okay
+  fdtput -t i Nt545N-dp.dtb $n/ports/port@1/endpoint data-lanes 0 1
+done
+echo '8463e693ea8126a9b69c68f3ad01c4887b27e1001a0bff97ac326eedf0bcd685  Nt545N-dp.dtb' | sha256sum -c
+cp Nt545N.dtb Nt545NA.dtb Nt545N-snd.dtb Nt545N-usbc.dtb Nt545N-dp.dtb ../../out/

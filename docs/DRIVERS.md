@@ -15,7 +15,7 @@ bash extras.sh
 
 The result is `out/extras/lib/modules/7.4.0-nt545n/updates/nt545/`, with one directory per feature. Copy the ones you want to the same place under /usr/lib/modules on the laptop, then run `sudo depmod -a 7.4.0-nt545n`. Modules in `updates` take priority over the ones from the main build. Read the section of a feature before you copy its modules, and keep a boot entry that works without them.
 
-Use `out/Nt545N-usbc.dtb` as the device tree for all features here. It is `Nt545N.dtb` with the sound card, the speakers and orientation switching for USB-C. `out/Nt545N-snd.dtb` is the same without the USB-C part.
+Use `out/Nt545N-dp.dtb` as the device tree for all features here. It is `Nt545N.dtb` with the sound card, the speakers and the USB-C ports. `out/Nt545N-usbc.dtb` is the same without monitors, and `out/Nt545N-snd.dtb` has no USB-C part.
 
 The commands below run on the laptop in a copy of this repository. Reboot after installing. The Bluetooth, video, microSD and USB-C device tree additions stay until the next reboot, and reloading the sound modules in a running system can break the sound card.
 
@@ -54,7 +54,7 @@ Linux has no speaker protection on this laptop. Too much level can damage the sp
 
 1. Install the speaker modules, including `gpio-wcd934x`.
 2. Install the sound profile and the WirePlumber file as described in the [audio notes](AUDIO.md#playback-check).
-3. Boot with `Nt545N-usbc.dtb` or `Nt545N-snd.dtb`. The profile then offers the speakers and switches to the headphones when they are plugged in.
+3. Boot with `Nt545N-dp.dtb` or another of the trees with sound. The profile then offers the speakers and switches to the headphones when they are plugged in.
 
 | Patch | Purpose |
 | --- | --- |
@@ -124,10 +124,12 @@ Tested with one 32 GB SDHC card: 256 MiB read and written with matching checksum
 
 The port controllers detect a device by themselves, but the host has to switch on the 5 V supply and set the plug direction. `nt545usbc` does both, in the SoC's PHY and in the PS5169 redriver of each port. Without it, a device gets no power.
 
+For a monitor, the driver also starts DisplayPort alternate mode, chooses the pins, connects the AUX lines and tells the display driver. It always uses two of the four lanes and keeps USB 3 on the others. Load it with `displayport=0` to leave monitors alone.
+
 It switches 5 V on only if the port controller reports a device twice in a row and no short or moisture, and off when the device is unplugged, a fault appears or the driver stops. It does not measure the current.
 
 1. Install `nt545usbc` and the modules from `charging`. The port controllers are reached through `nt545pd`. Charging itself can stay off.
-2. Boot with `Nt545N-usbc.dtb`. Keep the entry with the previous device tree. Without the new one, USB 3 works in one plug direction only.
+2. Boot with `Nt545N-dp.dtb`. Keep the entry with the previous device tree. With `Nt545N-usbc.dtb` there are no monitors, and with the older trees USB 3 works in one plug direction only.
 3. If you use the charging service, also install the current `nt545-charge` and `nt545chg`. Older versions treat a powered device as a fault.
 
 ```sh
@@ -138,7 +140,11 @@ sudo systemctl enable nt545-usbc.service
 
 After a reboot, `cat /sys/bus/platform/devices/*nt545-usb-c/ports` shows both ports. Plug in a device to see which one is A. Only port A charges by default, see [Battery charging](CHARGING.md#install).
 
-Tested with one USB 3 card reader: 5 Gbps on both ports in both directions, 69 MB/s, plugged in at boot and while running, and on each port while the other one charged at 12 V. DisplayPort, hubs, drives that need a lot of power, and suspend are not tested.
+Tested with one USB 3 card reader: 5 Gbps on both ports in both directions, 69 MB/s, plugged in at boot and while running, and on each port while the other one charged at 12 V. Drives that need a lot of power and suspend are not tested.
+
+Monitors were tested with one dock that has HDMI, a USB 3 hub and a network adapter: 3840x2160 at 30 Hz on both ports, plugged in before and after boot, and while the other port charged. 2560x1440 at 60 Hz should fit into two lanes but was not tried. Sound over the cable and other adapters are not tested.
+
+Known problem: if a charger is on port B while the laptop boots, the PHY of that port does not start and USB stays off there until the next boot. Charging works. Use port A for the charger when you boot.
 
 ## Lid
 
