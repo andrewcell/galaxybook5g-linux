@@ -31,7 +31,7 @@ The driver column includes kernel drivers and relevant user-space tools. Candida
 | Feature | Status | Driver or software | Test result or limitation |
 | --- | --- | --- | --- |
 | Built-in display | 🟢 Working | `msm_dpu`, MSM eDP, [panel-edp](patches/panel-edp.c.patch) | The eDP panel displayed the XFCE desktop using firmware PWM settings. |
-| Brightness keys | 🟠 Partial | [nt545-keys](hotkeys/ntkeys.c), XRandR | In this repository, Fn+F2 and Fn+F3 only dim the image through XRandR. A newer helper that sets the hardware backlight through logind worked on the laptop and is not yet included. |
+| Brightness keys | 🟠 Partial | [nt545-keys](hotkeys/ntkeys.c), logind, XRandR | Fn+F2 and Fn+F3 set the hardware backlight through logind when [nt545bl](backlight/nt545bl.c) is loaded. Without it they only dim the image through XRandR. |
 | XFCE desktop | 🟢 Working | Xorg, DRM/KMS (`msm`) | The desktop opened and applications launched. |
 | OpenGL | 🟢 Working | `msm` / `adreno`, Mesa Freedreno | Mesa Freedreno rendered on the Adreno 680. |
 | Vulkan | 🟢 Working | `msm` / `adreno`, Mesa Turnip | Mesa Turnip ran on the Adreno 680. |
