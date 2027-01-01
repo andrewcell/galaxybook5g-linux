@@ -7,4 +7,5 @@ The kernel modules, build scripts, kernel patches, helper programs and documenta
 - The DSP and SLIMbus work uses the [SC8180X audio patch discussion](https://lore-kernel.gnuweeb.org/b4-sent/20261207-sc8180x-audio-dts-v2-1-76fa3de4de5c%40gmail.com/T/) and the board's ACPI resource descriptions.
 - The video decoder patch, overlay and overlay module derive from [robertijtsma/surface-pro-x-sq2-linux](https://github.com/robertijtsma/surface-pro-x-sq2-linux) (GPL-2.0-only). The decoder firmware is not included.
 - The speaker nodes follow the upstream sdm845-wcd9340 and sdm850-samsung-w737 device trees.
+- The charging limits and the order of the attachment steps follow the observed behaviour and a static analysis of Samsung's Windows driver. None of its code is included.
 - The mixer profile uses control names from ALSA UCM's WCD934x configuration. The repository includes no Windows driver packages, ACPI dumps or calibration data.

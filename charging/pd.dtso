@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/dts-v1/;
+/plugin/;
+/* The buses of the two USB-C controllers, off in the installed device tree. */
+&{/soc@0/geniqup@ac0000/i2c@a84000} { clock-frequency = <400000>; status = "okay"; };
+&{/soc@0/geniqup@cc0000/i2c@c84000} { clock-frequency = <400000>; status = "okay"; };

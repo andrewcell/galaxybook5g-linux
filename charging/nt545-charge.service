@@ -1,0 +1,15 @@
+[Unit]
+Description=NT545 firmware charge maintenance
+Requires=nt545-power.service
+After=nt545-power.service
+ConditionPathExists=/lib/modules/%v/updates/nt545/charging/nt545chg.ko
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/nt545-charge start
+ExecStop=/usr/local/sbin/nt545-charge stop
+RemainAfterExit=yes
+TimeoutStartSec=20
+
+[Install]
+WantedBy=multi-user.target

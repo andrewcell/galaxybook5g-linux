@@ -57,4 +57,4 @@ cat /sys/class/power_supply/nt545-battery/{status,capacity,current_now}
 upower -e
 ```
 
-A negative current indicates discharge. The driver reads the pack every 15 seconds without changing charge settings. USB-C power negotiation and charger control remain unsupported. If UPower missed the battery on first registration, restart upower.service. Disable nt545-power.service before rebooting to revert the runtime overlay.
+A negative current indicates discharge. The driver reads the pack every 15 seconds without changing charge settings. It does not charge the battery. See [Battery charging](CHARGING.md) for that. If UPower missed the battery on first registration, restart upower.service. Disable nt545-power.service before rebooting to revert the runtime overlay.

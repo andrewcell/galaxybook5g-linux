@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds the modules for Bluetooth, speakers, video decoding, backlight and RTC.
+# Builds the modules for Bluetooth, speakers, video decoding, backlight, RTC and
+# battery charging.
 # They load into the kernel made by build.sh, which stays unchanged: this works
 # in build/linux-extras, a copy with more options and patches. Run build.sh first.
 set -euo pipefail
@@ -43,12 +44,13 @@ make -C "$k" "$j" KBUILD_MODPOST_WARN=1 drivers/soc/qcom/mdt_loader.ko \
 awk -F'\t' '!seen[$2]++' "$k/Module.symvers" "$n/Module.symvers" >"$k/all.symvers"
 mv "$k/all.symvers" "$k/Module.symvers"
 
-for m in bluetooth rtc backlight video; do
+for m in bluetooth rtc backlight video charging; do
   mkdir -p "build/extras/$m"
   cp "$m"/* "build/extras/$m/"
   case $m in
     bluetooth) make -C build/extras/bluetooth bt.h ;;
     video) make -C build/extras/video venus.h ;;
+    charging) make -C build/extras/charging pd.h ;;
   esac
   make -C "$k" M="$root/build/extras/$m" modules
 done
@@ -62,7 +64,7 @@ r=$(cat "$n/include/config/kernel.release")
 [[ $(cat "$k/include/config/kernel.release") == "$r" ]]
 dest=out/extras/lib/modules/$r/updates/nt545
 rm -rf out/extras
-for m in bluetooth rtc backlight video speaker; do
+for m in bluetooth rtc backlight video charging speaker; do
   mkdir -p "$dest/$m"
   cp "build/extras/$m"/*.ko "$dest/$m/"
 done

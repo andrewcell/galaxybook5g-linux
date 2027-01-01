@@ -49,7 +49,7 @@ The driver column includes kernel drivers and relevant user-space tools. Candida
 | Suspend and resume | 🔴 Unverified | Linux PM core, platform firmware | No sleep and wake cycle recorded. |
 | Real-time clock (RTC) | 🟠 Partial | [nt545rtc](rtc/nt545rtc.c) for the PMC8180 counter | The clock is right before the network is up, also after a reboot. The driver only reads the counter and keeps the date offset in Linux. A full power-off is not yet tested, and wake alarms are not supported. |
 | Battery gauge | 🟢 Working | [nt545bat](power/nt545bat.c), UPower | Reads capacity, voltage, current, temperature and cycle count directly from the pack. |
-| AC adapter and charging | 🟠 Partial | `nt545chg` for the TI BQ25710 (not yet in this repository) | Port A with a 12 V / 3 A USB-PD adapter charged at about 515 mA, limited to 512 mA nominal, and resumed after two reconnects. Charging stopped by itself at 100%, and the charger came back after a reboot with the adapter attached and a full battery. Faster charging, booting with a partly charged battery, suspend and the second port are unverified. A build of this repository does not charge the battery. |
+| AC adapter and charging | 🟠 Partial | [nt545chg](charging/nt545chg.c) for the TI BQ25710 | Port A with a 12 V / 3 A USB-PD adapter charged at about 515 mA, limited to 512 mA nominal, and resumed after two reconnects. Charging stopped by itself at 100%, and the charger came back after a reboot with the adapter attached and a full battery. Faster charging, booting with a partly charged battery, suspend and the second port are unverified. The driver only observes until it is enabled. Read [Battery charging](docs/CHARGING.md) first. |
 | Lid switch | 🟠 Partial | `gpio-keys`, [nt545-lid](lid/nt545-lid) | Four closes and opens were all detected. The XFCE lock screen stayed black after opening until a key was pressed. A helper for that is installed but not yet checked with the real lid. Do not enable suspend on lid close, because suspend is not yet tested. |
 | Power button | 🟠 Partial | `qcom-pon`, `pm8941-pwrkey` | The input device registered. Physical short-press behavior is unverified. |
 | CPU frequency scaling | 🟢 Working | `qcom-cpufreq-hw` | Both clusters change speed with load: 300 to 1766 MHz and 826 to 3149 MHz. All eight cores held the top speed for 28 seconds at up to 69 °C without throttling. Longer loads are not yet tested. |
@@ -83,7 +83,7 @@ Use Linux with Bash, Clang/LLVM including LLD, GNU make, GCC host tools, bc, bis
 JOBS=8 bash build.sh
 ```
 
-Then run `bash extras.sh` for Bluetooth, speakers, video decoding, backlight and the clock. See [Extra drivers](docs/DRIVERS.md) for what it builds and how to install it.
+Then run `bash extras.sh` for Bluetooth, speakers, video decoding, backlight, the clock and battery charging. See [Extra drivers](docs/DRIVERS.md) for what it builds and how to install it.
 
 The first build extracts and patches the kernel. Subsequent builds reuse `build/linux-N`. Move the build tree aside before changing patches. The build does not install anything on the host.
 

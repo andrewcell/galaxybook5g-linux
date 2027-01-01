@@ -2,7 +2,7 @@
 
 These modules and helpers add Bluetooth, internal speakers, hardware video decoding, panel backlight, the real-time clock and lid handling to the kernel from `build.sh`. They are made for the NT545XLA only. The board modules check the machine name or the device tree and refuse to load elsewhere.
 
-Battery charging and internal storage are not included. The charging driver controls the battery directly and some of its conditions are still untested. Internal storage has only been read in a separate check.
+Battery charging has its own guide, [Battery charging](CHARGING.md), because it controls the battery directly. Internal storage is not included. It has only been read in a separate check.
 
 ## Build
 
@@ -26,6 +26,7 @@ The commands below run on the laptop in a copy of this repository. Reboot after 
 | Video decoding | [video](../video) | `nt545venus`, `venus-core`, `venus-dec`, `videocc-sm8150` and helpers |
 | Backlight | [backlight](../backlight) | `nt545bl` |
 | Real-time clock | [rtc](../rtc) | `nt545rtc` |
+| Charging | [charging](../charging) | `nt545chg`, `nt545pd` |
 | Lid | [lid](../lid) | none, a Python helper |
 
 ## Bluetooth

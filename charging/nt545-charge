@@ -1,0 +1,56 @@
+#!/bin/bash
+# Bind nt545chg to the BQ25710 next to the Smart Battery. "stop" clears the charge current.
+set -eu
+grep -aq 'samsung,nt545xla' /proc/device-tree/compatible
+soc=/sys/bus/platform/devices
+
+# The 5 V output controls must be low before the driver may close an input switch.
+source_pins_low() {
+    local pin
+    for pin in gpio13 gpio14; do
+        awk -v pin="$pin" '$1 == pin || $1 == pin ":" { sub(/^[^:]*:/, ""); n++; ok = ($2 == "low" && $3 == "func0") }
+            END { exit !(n == 1 && ok) }' /sys/kernel/debug/gpio || return 1
+    done
+}
+
+start_ports() {
+    [[ -d /sys/module/nt545pd ]] || modprobe nt545pd || return 1
+    for _ in {1..40}; do
+        compgen -G "$soc/a84000.i2c/i2c-*" >/dev/null &&
+            compgen -G "$soc/c84000.i2c/i2c-*" >/dev/null && return 0
+        sleep 0.1
+    done
+    return 1
+}
+
+for path in "$soc"/c88000.i2c/i2c-*; do
+    [[ -e $path/new_device ]] || continue
+    n=${path##*-}
+    dev=/sys/bus/i2c/devices/$n-0009
+    case ${1:-} in
+    start)
+        if ! source_pins_low; then
+            echo "USB-C supply pins are not low, refusing to start" >&2
+            exit 1
+        fi
+        start_ports || echo "USB-C controllers unavailable, boot attachment only" >&2
+        modprobe nt545chg
+        [[ -e $dev ]] || echo nt545chg 0x09 >"$path/new_device"
+        if [[ ! -r $dev/charge_state ]]; then
+            echo "nt545chg did not bind" >&2
+            echo 0x09 >"$path/delete_device"
+            exit 1
+        fi
+        cat "$dev/charge_state"
+        ;;
+    stop)
+        if [[ -e $dev ]]; then echo 0x09 >"$path/delete_device"; fi
+        modprobe -r nt545chg
+        ;;
+    status) cat "$dev/charge_state" "$dev/ports" ;;
+    *) echo "Usage: nt545-charge start|stop|status" >&2; exit 2 ;;
+    esac
+    exit 0
+done
+echo "Battery bus unavailable, start nt545-power.service first" >&2
+exit 1
