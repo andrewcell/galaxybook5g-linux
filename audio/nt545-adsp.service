@@ -1,0 +1,9 @@
+[Unit]
+Description=NT545XLA audio DSP crash handling
+ConditionPathExists=/sys/class/remoteproc
+
+[Service]
+ExecStart=/usr/local/sbin/nt545-adsp
+
+[Install]
+WantedBy=multi-user.target

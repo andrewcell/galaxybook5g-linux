@@ -1,0 +1,39 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+# Once the NT545XLA audio DSP has crashed, every new start of it in the same
+# boot crashes again 40 s later, without end. Wait for the first crash, let the
+# kernel finish its recovery, switch the DSP off and ask for a reboot.
+for r in /sys/class/remoteproc/remoteproc*; do
+	[ "$(cat "$r/name" 2>/dev/null)" = adsp ] && break
+done
+[ "$(cat "$r/name" 2>/dev/null)" = adsp ] || { echo "nt545-adsp: no audio DSP"; exit 1; }
+
+# Prints the whole log first, so a crash before this start is seen as well.
+exec 3< <(exec dmesg -w)
+grep -qm1 'crash detected in adsp' <&3 || { echo "nt545-adsp: cannot follow the kernel log"; exit 1; }
+kill $! 2>/dev/null
+exec 3<&-
+
+echo "nt545-adsp: the audio DSP has crashed"
+for i in {1..10}; do
+	sleep 3
+	case $(cat "$r/state") in
+	running) echo stop >"$r/state" ;;
+	offline) break ;;
+	esac
+done
+[ "$(cat "$r/state")" = offline ] || { echo "nt545-adsp: could not stop it, state $(cat "$r/state")"; exit 1; }
+echo "nt545-adsp: stopped, sound needs a reboot"
+
+# Tell whoever uses the desktop, now or after the next login.
+while :; do
+	while read -r s _; do
+		unset Class Name User Seat
+		eval "$(loginctl show-session "$s" -p Class -p Name -p User -p Seat 2>/dev/null | grep -E '^(Class|Name|User|Seat)=[A-Za-z0-9._-]*$')"
+		[ "$Class" = user ] && [ -n "$Seat" ] && [ -S "/run/user/$User/bus" ] || continue
+		runuser -u "$Name" -- env DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$User/bus" timeout 20 \
+			notify-send -u critical -i audio-volume-muted "Sound has stopped" \
+			"The audio processor crashed. Restart the laptop to get sound back." && { echo "nt545-adsp: told $Name"; exit 0; }
+	done < <(loginctl list-sessions --no-legend)
+	sleep 5
+done

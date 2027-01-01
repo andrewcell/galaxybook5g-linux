@@ -22,7 +22,7 @@ The driver column includes kernel drivers and relevant user-space tools. Candida
 | Internal UFS storage | 🟠 Partial, read only | `ufs-qcom` with a guard that refuses writes (not yet in this repository) | In a separate check the 256 GB Samsung KLUEG8UHDC came up on the first try. The Windows partition table was readable and the health data showed no wear warning. No write was attempted and it is off in normal boots. The build of this repository disables the UFS host and PHY and omits `CONFIG_SCSI_UFS_QCOM`. The power supplies in the device tree still need correcting before regular use. |
 | USB mass storage | 🟢 Working | `usb-storage`, `sd_mod` | The running system mounted its root filesystem from a USB drive. |
 | Internal installation | 🔴 Not implemented | `ufs-qcom` (disabled), EFI stub | The installer and boot flow for internal UFS are not provided. |
-| microSD reader | 🟢 Working | `sdhci-msm`, [nt545sd](microsd/nt545sd.c) | A 32 GB card was read and written with matching checksums at 7 to 30 MB/s and recognised again after each insertion. A timer starts the reader 90 seconds after boot. A start by the timer, cards of 64 GB and more and suspend are untested. |
+| microSD reader | 🟢 Working | `sdhci-msm`, [nt545sd](microsd/nt545sd.c) | A 32 GB card was read and written with matching checksums at 7 to 30 MB/s and recognised again after each insertion. A timer starts the reader 90 seconds after boot. Cards of 64 GB and more and suspend are untested. |
 | USB-C peripherals | 🔴 Unverified | `dwc3-qcom-legacy`, `dwc3`, `xhci-hcd` | Check hot-plug and data transfer on each port. |
 | USB-C external display | 🔴 Unverified | Candidate — MSM DisplayPort, Type-C Alt Mode | Check DisplayPort Alt Mode, resolution changes and reconnects on supported ports. |
 
@@ -96,7 +96,7 @@ The first build extracts and patches the kernel. Subsequent builds reuse `build/
 | `out/lib/modules/7.4.0-nt545n/` | Matching kernel modules and board drivers |
 | `out/extras/` | Modules from `extras.sh` |
 
-The DT overlays use numeric phandles. The build checks both the base and final DTB against hashes from the test machine. Investigate any mismatch before booting. See [Installation](docs/INSTALL.md), [Extra drivers](docs/DRIVERS.md), [Audio notes](docs/AUDIO.md) and [Sources and licensing](LICENSE.md).
+The DT overlays use numeric phandles. The build checks both the base and final DTB against hashes from the test machine. Investigate any mismatch before booting. See [Installation](docs/INSTALL.md), [Extra drivers](docs/DRIVERS.md), [Audio notes](docs/AUDIO.md), [DSP crashes](docs/AUDIO.md#dsp-crashes) and [Sources and licensing](LICENSE.md).
 
 ## Reporting results
 

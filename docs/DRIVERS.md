@@ -117,7 +117,7 @@ sudo systemctl enable nt545-sd.timer
 
 The timer starts the reader 90 seconds after boot and only if the audio DSP is running. If the laptop hangs during a start, later boots skip it until you run `sudo nt545-sd reset`. Unmount a card before you remove it.
 
-Tested with one 32 GB SDHC card: 256 MiB read and written with matching checksums at 7 to 30 MB/s, and three insertions in a row. The service was started by hand in these tests. A successful start by the timer, larger cards, other brands, removal during a write and suspend are not tested.
+Tested with one 32 GB SDHC card: 256 MiB read and written with matching checksums at 7 to 30 MB/s, and three insertions in a row. The start by the timer works as well. Larger cards, other brands, removal during a write and suspend are not tested.
 
 ## Lid
 

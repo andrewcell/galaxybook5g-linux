@@ -45,7 +45,21 @@ Earlier tests used the line outputs. The clock diagnostic below still describes 
 
 ## DSP crashes
 
-In two of about 45 boots the audio DSP stopped 51 seconds after boot ("charger_process ... USER-PD DOG detects stalled initialization"). The cause is unknown. Linux restarts the DSP, but the SLIMbus driver then wrote to a buffer it had already freed and every clock user hung, which froze most of the laptop. [qcom-ngd-ctrl.c.patch](../patches/qcom-ngd-ctrl.c.patch) returns an error instead. With it the laptop survived a forced DSP crash. The sound card does not come back by itself, so reboot to get sound again.
+In two of about 48 boots the audio DSP stopped 40 seconds after its start ("charger_process ... USER-PD DOG detects stalled initialization"). Its firmware also runs a battery manager, and when that does not finish its start-up in time the whole DSP goes down. A reboot brings sound back.
+
+Linux restarts a crashed DSP, which caused two more problems:
+
+- The SLIMbus driver wrote to a buffer it had already freed and every clock user hung, which froze most of the laptop. [qcom-ngd-ctrl.c.patch](../patches/qcom-ngd-ctrl.c.patch) returns an error instead. With it the laptop keeps running, but the sound card does not come back.
+- The first start after a boot nearly always works. Every later start that was watched for 40 seconds crashed again, six out of six, and the DSP then restarts and crashes without end. [nt545-adsp](../audio/nt545-adsp) switches it off after the first crash and shows a desktop notification that asks for a reboot. This was tested with one forced crash, but the notification has not been seen on a real desktop yet.
+
+```sh
+sudo install -Dm755 audio/nt545-adsp /usr/local/sbin/nt545-adsp
+sudo install -Dm644 audio/nt545-adsp.service /etc/systemd/system/nt545-adsp.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now nt545-adsp.service
+```
+
+Do not restart the DSP by hand, reboot instead. Why the later starts hang is unknown. Detaching the charging, battery and microSD drivers, opening the DSP's `PMIC_RTR_ADSP_APPS` channel from Linux and restarting it 18 seconds after boot made no difference.
 
 ## Clock diagnostic
 
