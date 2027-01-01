@@ -1,0 +1,115 @@
+# Extra drivers
+
+These modules and helpers add Bluetooth, internal speakers, hardware video decoding, panel backlight, the real-time clock and lid handling to the kernel from `build.sh`. They are made for the NT545XLA only. The board modules check the machine name or the device tree and refuse to load elsewhere.
+
+Battery charging and internal storage are not included. The charging driver controls the battery directly and some of its conditions are still untested. Internal storage has only been read in a separate check.
+
+## Build
+
+```sh
+bash build.sh
+bash extras.sh
+```
+
+`extras.sh` copies the kernel tree to `build/linux-extras`, adds the options from [extras.config](../configs/extras.config) and the patches below, and builds only the modules it needs. The kernel image stays the same. On a file system without reflinks the copy needs as much space as the first tree. Move `build/linux-extras` aside after changing a patch.
+
+The result is `out/extras/lib/modules/7.4.0-nt545n/updates/nt545/`, with one directory per feature. Copy the ones you want to the same place under /usr/lib/modules on the laptop, then run `sudo depmod -a 7.4.0-nt545n`. Modules in `updates` take priority over the ones from the main build. Read the section of a feature before you copy its modules, and keep a boot entry that works without them.
+
+Use `out/Nt545N-snd.dtb` as the device tree for all features here. It is `Nt545N.dtb` with the sound card and the speakers.
+
+The commands below run on the laptop in a copy of this repository. Reboot after installing. The Bluetooth and video device tree additions stay until the next reboot, and reloading the sound modules in a running system can break the sound card.
+
+| Feature | Sources | Modules |
+| --- | --- | --- |
+| Bluetooth | [bluetooth](../bluetooth) | `nt545bt`, `hci_uart`, `btqca`, `bluetooth` and helpers |
+| Speakers | [speaker](../speaker) | `nt545audio`, `snd-soc-wcd934x`, `snd-soc-wsa881x`, `soundwire-qcom`, `gpio-wcd934x` |
+| Video decoding | [video](../video) | `nt545venus`, `venus-core`, `venus-dec`, `videocc-sm8150` and helpers |
+| Backlight | [backlight](../backlight) | `nt545bl` |
+| Real-time clock | [rtc](../rtc) | `nt545rtc` |
+| Lid | [lid](../lid) | none, a Python helper |
+
+## Bluetooth
+
+The QCA6390 needs GPIO 170 (BT_EN). The firmware leaves this pin unowned, so `nt545bt` claims it first and then adds the controller to the device tree. Install BlueZ (`bluez`, `bluez-utils`), Python and the `qca/htbtfw20.tlv` and `qca/htnv20.bin` files from linux-firmware.
+
+The controller has no address of its own under Linux. Use the one Windows shows: run `getmac /v` there and take the physical address of the Bluetooth connection. The address identifies your laptop, so keep it out of bug reports.
+
+```sh
+sudo install -m600 /dev/null /etc/nt545-bt.addr
+sudoedit /etc/nt545-bt.addr          # one line, aa:bb:cc:dd:ee:ff
+sudo install -Dm755 bluetooth/nt545-bt /usr/local/sbin/nt545-bt
+sudo install -Dm644 bluetooth/nt545-bt.service /etc/systemd/system/nt545-bt.service
+sudo systemctl daemon-reload
+sudo systemctl enable nt545-bt.service bluetooth.service
+```
+
+If the laptop hangs or resets during a start, later boots skip Bluetooth until you run `sudo nt545-bt reset`. `nt545-bt status` shows the state.
+
+## Speakers
+
+Linux has no speaker protection on this laptop. Too much level can damage the speakers. The card driver limits the digital volume to 0 dB and the amplifiers to +12 dB, and the sound profile sets -10 dB. Keep that level. The chip temperature was only watched for about 25 seconds of music.
+
+1. Install the speaker modules, including `gpio-wcd934x`.
+2. Install the sound profile and the WirePlumber file as described in the [audio notes](AUDIO.md#playback-check).
+3. Boot with `Nt545N-snd.dtb`. The profile then offers the speakers and switches to the headphones when they are plugged in.
+
+| Patch | Purpose |
+| --- | --- |
+| [soundwire-qcom-restart](../speaker/soundwire-qcom-restart.patch) | Restarts the SoundWire bus fully after the amplifiers were powered down, and uses the last port. |
+| [speaker-feedback](../speaker/speaker-feedback.patch) | Reads the fixed port map of the amplifiers, limits their gain control and adds their voltage and current feedback for measurements. |
+| [card-speaker-power](../speaker/card-speaker-power.patch) | Switches GPIO 163 and 165 with the speakers and sets the volume limits. |
+
+## Video decoding
+
+Install `nt545venus.conf` before the modules. The modules must not load early in the boot, because that can reset the laptop. The timer starts the decoder 60 seconds after boot. Do not suspend the laptop while the decoder is loaded.
+
+```sh
+sudo install -Dm644 video/nt545venus.conf /etc/modprobe.d/nt545venus.conf
+sudo install -Dm755 video/nt545-venus /usr/local/sbin/nt545-venus
+sudo install -Dm644 -t /etc/systemd/system video/nt545-venus.service video/nt545-venus.timer
+sudo systemctl daemon-reload
+sudo systemctl enable nt545-venus.timer
+```
+
+The decoder needs `qcvss8180.mbn` from the Windows driver store of your own laptop (`C:\Windows\System32\DriverStore\FileRepository`, in the `qcdx8180.inf_arm64_*` directory). Copy it to /usr/lib/firmware/qcom/sc8180x/SAMSUNG/NT545XLA/. It is not provided here. The driver accepts only the tested version, VIDEO.IR.1.2-00079-PROD-2 with this SHA-256:
+
+```text
+e6eda8bbdc505d05a33297643657cc5a8ec222cd3332bee014c278765ce7fe9a
+```
+
+FFmpeg n9.1 can lose frames at the start of a stream with this kind of decoder. [ffmpeg-v4l2m2m-keep-packet.patch](../video/ffmpeg-v4l2m2m-keep-packet.patch) fixes that. Apply it to the FFmpeg source with `patch -p1`, rebuild libavcodec and test with `ffmpeg -c:v h264_v4l2m2m -i clip.mp4 -f null -`. An update of the distribution's FFmpeg package removes the fix.
+
+If the laptop resets during a start, later boots skip the decoder until you run `sudo nt545-venus reset`. Tested with short 720p and 1080p H.264 clips and 1080p HEVC clips.
+
+## Backlight
+
+`nt545bl` changes only the duty cycle of the panel's PWM and refuses to load if the firmware left it in another state. The lowest level keeps the panel readable.
+
+```sh
+sudo install -Dm644 backlight/nt545bl.conf /etc/modules-load.d/nt545bl.conf
+```
+
+The [hotkey helper](../hotkeys/ntkeys.c) then uses the real backlight for F2 and F3. See [Installation](INSTALL.md#input-and-desktop) to build it.
+
+## Real-time clock
+
+The PMIC counter is shared with Windows, so the driver never writes to it. Linux keeps its own offset in /var/lib/nt545-rtc. The first boot needs network time once. Wake alarms are not supported and a full power-off is not tested.
+
+```sh
+sudo install -Dm755 rtc/nt545-rtc /usr/local/sbin/nt545-rtc
+sudo install -Dm644 -t /etc/systemd/system rtc/nt545-rtc.service rtc/nt545-rtc-save.service rtc/nt545-rtc-save.timer
+sudo systemctl daemon-reload
+sudo systemctl enable nt545-rtc.service nt545-rtc-save.timer
+```
+
+## Lid
+
+Suspend is not tested on this laptop, so the logind file turns off suspend on lid close. The helper turns the panel off instead and wakes the LightDM lock screen on opening. It is written for XFCE on X11 with LightDM and needs Python and `xset`. It has passed a simulated run but has not been checked with the real lid yet.
+
+```sh
+sudo install -Dm755 lid/nt545-lid /usr/local/sbin/nt545-lid
+sudo install -Dm644 lid/nt545-lid.conf /etc/systemd/logind.conf.d/nt545-lid.conf
+sudo install -Dm644 lid/nt545-lid.service /etc/systemd/system/nt545-lid.service
+sudo systemctl daemon-reload
+sudo systemctl enable nt545-lid.service
+```

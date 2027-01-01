@@ -1,0 +1,11 @@
+[Unit]
+Description=NT545XLA Bluetooth controller
+Before=bluetooth.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/nt545-bt start
+
+[Install]
+WantedBy=multi-user.target

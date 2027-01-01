@@ -25,13 +25,13 @@ aplay -D default -f S16_LE -r 48000 -c 2 -d 3 /dev/zero
 
 During playback, check the PipeWire sink and /proc/asound/NT545/pcm1p/sub0/status. A moving hw_ptr confirms PCM transfer. It cannot confirm sound at the jack. Device 0 alone failed to open during testing. Device 1 ran with both MultiMedia mixer switches enabled and RX2/RX3 selected.
 
-With the clock patch, a listener confirmed headphone playback at 48 kHz, 16-bit stereo on PCM device 1. Jack detection tracked insertion and removal. Without the speaker amplifiers in the device tree, as in this repository, the UCM profile exposes only headphones.
+With the clock patch, a listener confirmed headphone playback at 48 kHz, 16-bit stereo on PCM device 1. Jack detection tracked insertion and removal. Without the speaker amplifiers in the device tree, as in `Nt545NA.dtb`, the UCM profile exposes only headphones.
 
 The WirePlumber file makes both outputs use 16-bit samples. PipeWire otherwise opens the device as S24_LE, and the DSP plays that about 48 dB too quietly: a -20 dBFS tone measured -94 dB inside the codec, against -50 dB with S16_LE at the same settings. Turn the headphone volume down before you install it. The cause in the QDSP6 drivers has not been found.
 
 ## Speakers
 
-Both internal speakers work on the test machine with drivers and a device tree that are not in this repository yet. This is what was missing:
+Both internal speakers work on the test machine with the [speaker patches](../speaker) and the `Nt545N-snd.dtb` device tree. See [Extra drivers](DRIVERS.md#speakers) for the installation. This is what was missing:
 
 - The speakers are not on the line outputs. The codec drives them through its digital speaker channels, RX7 (left) and RX8 (right), and a SoundWire bus with two WSA881x amplifiers at addresses 3 and 4. Codec GPIO 1 and 2 are their power-down pins.
 - GPIO 163 switches the power of the amplifiers' output stages. It appears only in the power table of the ACPI audio device. Without it the amplifiers answer normally on the bus but put out no voltage. The Windows driver also raises GPIO 165 (AMP_MODE_CON) for the speakers, so both are set while the speakers are in use.

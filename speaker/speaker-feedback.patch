@@ -1,0 +1,139 @@
+--- a/sound/soc/codecs/wcd934x.c
++++ b/sound/soc/codecs/wcd934x.c
+@@ -1639,6 +1639,9 @@
+ 			shift = 0;
+ 			shift_val = 0x0F;
+ 			break;
++		case 14 ... 15:
++			/* Speaker feedback, no decimator; the rate is set with its clock */
++			continue;
+ 		case 13:
+ 			tx_port_reg = WCD934X_CDC_IF_ROUTER_TX_MUX_CFG3;
+ 			shift = 4;
+@@ -3864,6 +3867,10 @@
+ 		       slim_tx_mixer_get, slim_tx_mixer_put),
+ 	SOC_SINGLE_EXT("SLIM TX13", SND_SOC_NOPM, WCD934X_TX13, 1, 0,
+ 		       slim_tx_mixer_get, slim_tx_mixer_put),
++	SOC_SINGLE_EXT("SLIM TX14", SND_SOC_NOPM, 14, 1, 0,
++		       slim_tx_mixer_get, slim_tx_mixer_put),
++	SOC_SINGLE_EXT("SLIM TX15", SND_SOC_NOPM, 15, 1, 0,
++		       slim_tx_mixer_get, slim_tx_mixer_put),
+ };
+ 
+ static const struct snd_kcontrol_new aif2_slim_cap_mixer[] = {
+@@ -5130,7 +5137,40 @@
+ 	return 0;
+ }
+ 
++/*
++ * Voltage and current feedback of speaker 1 (TX9, TX10) or 2 (TX11, TX12),
++ * sent to SLIMbus port 14 or 15 at 48 kHz.
++ */
++static int wcd934x_codec_enable_vi_feedback(struct snd_soc_dapm_widget *w,
++					    struct snd_kcontrol *kc, int event)
++{
++	struct snd_soc_component *comp = snd_soc_dapm_to_component(w->dapm);
++	unsigned int reg = 0x0ac2 + w->shift * 8;
++	int i;
++
++	for (i = 0; i < 2; i++, reg += 4) {
++		if (event == SND_SOC_DAPM_PRE_PMU) {
++			snd_soc_component_update_bits(comp, reg, 0x20, 0x20);
++			snd_soc_component_update_bits(comp, reg, 0x0f, 0x04);
++			snd_soc_component_update_bits(comp, reg, 0x10, 0x10);
++			snd_soc_component_update_bits(comp, reg, 0x20, 0x00);
++		} else {
++			snd_soc_component_update_bits(comp, reg, 0x20, 0x20);
++			snd_soc_component_update_bits(comp, reg, 0x10, 0x00);
++			snd_soc_component_update_bits(comp, reg, 0x20, 0x00);
++		}
++	}
++	return 0;
++}
++
+ static const struct snd_soc_dapm_widget wcd934x_dapm_widgets[] = {
++	SND_SOC_DAPM_INPUT("VIINPUT"),
++	SND_SOC_DAPM_MIXER_E("SLIM TX14", SND_SOC_NOPM, 0, 0, NULL, 0,
++			     wcd934x_codec_enable_vi_feedback,
++			     SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMD),
++	SND_SOC_DAPM_MIXER_E("SLIM TX15", SND_SOC_NOPM, 1, 0, NULL, 0,
++			     wcd934x_codec_enable_vi_feedback,
++			     SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMD),
+ 	/* Analog Outputs */
+ 	SND_SOC_DAPM_OUTPUT("EAR"),
+ 	SND_SOC_DAPM_OUTPUT("HPHL"),
+@@ -5641,6 +5681,10 @@
+ };
+ 
+ static const struct snd_soc_dapm_route wcd934x_audio_map[] = {
++	{"SLIM TX14", NULL, "VIINPUT"},
++	{"SLIM TX15", NULL, "VIINPUT"},
++	{"AIF1_CAP Mixer", "SLIM TX14", "SLIM TX14"},
++	{"AIF1_CAP Mixer", "SLIM TX15", "SLIM TX15"},
+ 	/* RX0-RX7 */
+ 	WCD934X_SLIM_RX_AIF_PATH(0),
+ 	WCD934X_SLIM_RX_AIF_PATH(1),
+--- a/sound/soc/codecs/wsa881x.c
++++ b/sound/soc/codecs/wsa881x.c
+@@ -4,7 +4,9 @@
+ 
+ #include <linux/bitops.h>
+ #include <linux/gpio/consumer.h>
++#include <linux/iopoll.h>
+ #include <linux/module.h>
++#include <linux/of.h>
+ #include <linux/regmap.h>
+ #include <linux/slab.h>
+ #include <linux/pm_runtime.h>
+@@ -745,6 +747,10 @@
+ 	unsigned int mask = (1 << fls(max)) - 1;
+ 	int val, ret, min_gain, max_gain;
+ 
++	if (ucontrol->value.integer.value[0] < 0 ||
++	    ucontrol->value.integer.value[0] > (mc->platform_max ?: max))
++		return -EINVAL;
++
+ 	ret = pm_runtime_resume_and_get(comp->dev);
+ 	if (ret < 0 && ret != -EACCES)
+ 		return ret;
+@@ -1141,6 +1147,15 @@
+ 	pdev->prop.scp_int1_mask = SDW_SCP_INT1_BUS_CLASH | SDW_SCP_INT1_PARITY;
+ 	pdev->prop.clk_stop_mode1 = true;
+ 
++	/*
++	 * The controller's ports have fixed timing for each side. Without a map
++	 * they are handed out in order, which is wrong unless DAC, COMP and
++	 * BOOST are all on and VISENSE is off.
++	 */
++	if (of_property_read_u32_array(dev->of_node, "qcom,port-mapping",
++				       &pdev->m_port_map[1], WSA881X_MAX_SWR_PORTS))
++		dev_dbg(dev, "Static Port mapping not specified\n");
++
+ 	wsa881x->regmap = devm_regmap_init_sdw(pdev, &wsa881x_regmap_config);
+ 	if (IS_ERR(wsa881x->regmap))
+ 		return dev_err_probe(dev, PTR_ERR(wsa881x->regmap), "regmap_init failed\n");
+@@ -1159,6 +1174,8 @@
+ 
+ static int wsa881x_runtime_suspend(struct device *dev)
+ {
++	struct sdw_slave *slave = dev_to_sdw_dev(dev);
++	enum sdw_slave_status status;
+ 	struct regmap *regmap = dev_get_regmap(dev, NULL);
+ 	struct wsa881x_priv *wsa881x = dev_get_drvdata(dev);
+ 
+@@ -1167,6 +1184,15 @@
+ 	regcache_cache_only(regmap, true);
+ 	regcache_mark_dirty(regmap);
+ 
++	/*
++	 * Let the bus notice. Otherwise a resume right after this one takes the
++	 * old state for a finished initialization, and the settings it restores
++	 * are lost when the amplifier attaches again.
++	 */
++	if (read_poll_timeout(READ_ONCE, status, status == SDW_SLAVE_UNATTACHED,
++			      1000, 100000, false, slave->status))
++		dev_dbg(dev, "still attached after power down\n");
++
+ 	return 0;
+ }
+ 

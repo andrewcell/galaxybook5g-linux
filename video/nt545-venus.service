@@ -1,0 +1,6 @@
+[Unit]
+Description=NT545XLA hardware video decoder
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/nt545-venus start

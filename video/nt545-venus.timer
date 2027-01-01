@@ -1,0 +1,9 @@
+[Unit]
+Description=Start the NT545XLA video decoder once the system has settled
+
+[Timer]
+OnBootSec=60
+AccuracySec=5
+
+[Install]
+WantedBy=timers.target

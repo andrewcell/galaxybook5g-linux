@@ -1,0 +1,11 @@
+[Unit]
+Description=NT545XLA lid screen handling
+After=display-manager.service
+
+[Service]
+ExecStart=/usr/local/sbin/nt545-lid
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

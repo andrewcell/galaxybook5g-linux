@@ -1,0 +1,35 @@
+#!/bin/bash
+# Start the NT545XLA video decoder after boot. The clock step once needed care:
+# if the machine resets or hangs during a start, the marker stays behind and
+# later boots skip the decoder until "nt545-venus reset".
+S=/var/lib/nt545-venus M=$S/starting
+say() { echo "nt545-venus: $*"; }
+loaded() { [ -d "/sys/module/$1" ]; }
+
+case ${1:-status} in
+start)
+	loaded venus_dec && { say "already running"; exit 0; }
+	loaded venus_core && { say "an earlier start failed, reboot first"; exit 1; }
+	mkdir -p $S
+	[ -e $M ] && { say "the last start did not finish, skipping. Run: nt545-venus reset"; exit 0; }
+	date >$M; sync $M $S
+	fail() { say "$*"; exit 1; }
+	modprobe videocc-sm8150 || fail "clock controller failed"
+	for i in {1..20}; do [ -e /sys/bus/platform/devices/ab00000.clock-controller/driver ] && break; sleep 0.1; done
+	modprobe nt545venus || fail "device tree overlay failed"
+	modprobe venus-core sq2_platform_allow=1 || fail "driver failed"
+	modprobe venus-dec || fail "decoder failed"
+	for i in {1..30}; do
+		grep -qs qcom-venus-decoder /sys/class/video4linux/video*/name && { rm -f $M; sync $S; say "ready"; exit 0; }
+		sleep 0.1
+	done
+	fail "no decoder device appeared"
+	;;
+reset)	rm -f $M; say "will start at the next boot" ;;
+status)
+	grep -l qcom-venus-decoder /sys/class/video4linux/video*/name 2>/dev/null || say "not running"
+	[ -e $M ] && say "blocked by an unfinished start from $(cat $M)"
+	exit 0
+	;;
+*) echo "usage: nt545-venus start|status|reset"; exit 2 ;;
+esac

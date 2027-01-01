@@ -38,9 +38,11 @@ sudo install -m755 /tmp/nt545-keys /usr/local/bin/
 install -Dm644 hotkeys/nt545-keys.desktop "$HOME/.config/autostart/nt545-keys.desktop"
 ```
 
-Log in again. Fn maps to XF86Launch6 on the tested keyboard. The helper adds it to Mod3. F2/F3 adjust gamma brightness, F4 opens display settings, F5 toggles the touchpad, F6 toggles mute and F7/F8 adjust output volume in 5% steps. Other keyboards or layouts may map these keys differently.
+Log in again. Fn maps to XF86Launch6 on the tested keyboard. The helper adds it to Mod3. F2/F3 adjust the panel backlight through logind, or gamma brightness without the [backlight module](DRIVERS.md#backlight), F4 opens display settings, F5 toggles the touchpad, F6 toggles mute and F7/F8 adjust output volume in 5% steps. Other keyboards or layouts may map these keys differently.
 
 For Firefox rendering problems, close all Firefox windows and test `env MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink firefox`. Keep this override local to the browser. Check about:support and test actual rendering before keeping it.
+
+Bluetooth, speakers, video decoding, backlight, clock and lid handling are described in [Extra drivers](DRIVERS.md).
 
 ## Battery monitor and power button
 

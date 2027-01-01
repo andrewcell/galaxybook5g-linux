@@ -5,7 +5,7 @@ mkdir -p build/dt out
 cpp -nostdinc -undef -D__DTS__ -x assembler-with-cpp -Iboard \
   -Ibuild/linux-N/include board/nt545-wifi-l.dts |
   dtc -q -I dts -O dtb -o build/dt/WifiL.dtb
-cp audio/{card.dtso,card.sh,nt545.dtso} build/dt/
+cp audio/{card.dtso,card.sh,nt545.dtso} speaker/speaker.dtso build/dt/
 cd build/dt
 echo '0ad20f48aa05683f6e335c7c7a59c167ab01925a739442d0a650fb3b18b556df  WifiL.dtb' | sha256sum -c
 f=Nt545N.dtb
@@ -39,4 +39,13 @@ for f in Nt545N.dtb Nt545NA.dtb; do
   done
 done
 echo '54efa4e1755903d8af74445a438f2799768e6412ae40a54982c2609fb9b44abd  Nt545N.dtb' | sha256sum -c
-cp Nt545N.dtb Nt545NA.dtb ../../out/
+# The sound card with the internal speakers, on top of the tree with the full
+# CPU table. Same steps as card.sh with the longer overlay.
+fdtoverlay -i Nt545N.dtb -o base.dtb nt.dtbo
+for v in /pm8150-s4-regulator:9e $a/service@4/dais:9f $a/service@7/dais:a0 $a/service@8/routing:a1; do
+  fdtput -tx base.dtb "${v%:*}" phandle "${v#*:}"
+done
+dtc -q -I dts -O dtb speaker.dtso -o speaker.dtbo
+fdtoverlay -i base.dtb -o Nt545N-snd.dtb speaker.dtbo
+echo '92f28c17ba5c666b5df2633076e3c5a1c2ded401e71810de204720a834b11433  Nt545N-snd.dtb' | sha256sum -c
+cp Nt545N.dtb Nt545NA.dtb Nt545N-snd.dtb ../../out/

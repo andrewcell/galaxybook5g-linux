@@ -1,0 +1,61 @@
+--- a/drivers/soundwire/qcom.c
++++ b/drivers/soundwire/qcom.c
+@@ -1338,7 +1338,8 @@
+ 			continue;
+ 
+ 		port_mask = &ctrl->port_mask;
+-		maxport = ctrl->nports;
++		/* Ports are numbered from 1, so the last one is nports itself */
++		maxport = ctrl->nports + 1;
+ 
+ 		list_for_each_entry(s_rt, &m_rt->slave_rt_list, m_rt_node) {
+ 			slave = s_rt->slave;
+@@ -1790,11 +1791,26 @@
+ 	clk_disable_unprepare(ctrl->hclk);
+ }
+ 
++/*
++ * Enumeration can run before the peripherals' drivers have set their
++ * properties, so look again whenever it matters.
++ */
++static void qcom_swrm_check_clock_stop(struct qcom_swrm_ctrl *ctrl)
++{
++	struct sdw_slave *slave;
++
++	list_for_each_entry(slave, &ctrl->bus.slaves, node)
++		if (slave->prop.clk_stop_mode1)
++			ctrl->clock_stop_not_supported = true;
++}
++
+ static int __maybe_unused swrm_runtime_resume(struct device *dev)
+ {
+ 	struct qcom_swrm_ctrl *ctrl = dev_get_drvdata(dev);
+ 	int ret;
+ 
++	qcom_swrm_check_clock_stop(ctrl);
++
+ 	if (ctrl->wake_irq > 0) {
+ 		if (!irqd_irq_disabled(irq_get_irq_data(ctrl->wake_irq)))
+ 			disable_irq_nosync(ctrl->wake_irq);
+@@ -1805,6 +1821,13 @@
+ 
+ 	if (ctrl->clock_stop_not_supported) {
+ 		reinit_completion(&ctrl->enumeration);
++		/*
++		 * The reset keeps commands that were queued for a slave which
++		 * is already powered down, and the frame generator then never
++		 * starts again. Stop the controller and drop them first.
++		 */
++		ctrl->reg_write(ctrl, SWRM_COMP_CFG_ADDR, 0);
++		ctrl->reg_write(ctrl, SWRM_CMD_FIFO_CMD, SWRM_CMD_FIFO_FLUSH);
+ 		ctrl->reg_write(ctrl, SWRM_COMP_SW_RESET, 0x01);
+ 		usleep_range(100, 105);
+ 
+@@ -1864,6 +1887,7 @@
+ 	struct qcom_swrm_ctrl *ctrl = dev_get_drvdata(dev);
+ 	int ret;
+ 
++	qcom_swrm_check_clock_stop(ctrl);
+ 	swrm_wait_for_wr_fifo_done(ctrl);
+ 	if (!ctrl->clock_stop_not_supported) {
+ 		/* Mask bus clash interrupt */

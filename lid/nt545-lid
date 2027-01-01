@@ -1,0 +1,93 @@
+#!/usr/bin/python3 -I
+"""Screen handling for the NT545XLA lid.
+
+Closing turns the panel off on whichever X server is in front. Opening turns it
+on and lifts the forced screen saver of the LightDM greeter, which otherwise
+stays black until a key is pressed. Locking is left to light-locker. Nothing is
+turned off while an external display is connected.
+
+usage: nt545-lid [--dry-run] [input device name]
+"""
+import fcntl, glob, os, select, struct, subprocess, sys, time
+
+EV_SW, SW_LID = 5, 0
+args = sys.argv[1:]
+dry = '--dry-run' in args
+name = ([a for a in args if not a.startswith('--')] or ['gpio-keys'])[0]
+
+
+def text(path):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return ''
+
+
+def front():
+    """Display and authority file of the X server on the active terminal."""
+    vt = text('/sys/class/tty/tty0/active').replace('tty', 'vt')
+    for p in glob.glob('/proc/[0-9]*/cmdline'):
+        a = text(p).split('\0')
+        if os.path.basename(a[0]) in ('Xorg', 'X') and vt in a and '-auth' in a:
+            show = [x for x in a if x.startswith(':')]
+            if show:
+                return show[0], a[a.index('-auth') + 1]
+    return None
+
+
+def xset(*what):
+    x = front()
+    if dry:
+        print('would run on', x and x[0], *what, flush=True)
+    elif x:
+        try:
+            subprocess.run(['/usr/bin/xset', '-display', x[0], *what], env={'XAUTHORITY': x[1]},
+                           timeout=3, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except subprocess.TimeoutExpired:
+            pass
+
+
+def external():
+    return any(text(p) == 'connected' for p in glob.glob('/sys/class/drm/card*-*/status') if '-eDP-' not in p)
+
+
+def main():
+    found = [e for e in glob.glob('/sys/class/input/event*') if text(e + '/device/name') == name]
+    if not found:
+        sys.exit('no input device named ' + name)
+    fd = os.open('/dev/input/' + os.path.basename(found[0]), os.O_RDONLY | os.O_NONBLOCK)
+    sw = bytearray(8)
+    fcntl.ioctl(fd, 0x8008451b, sw)                     # EVIOCGSW(8)
+    closed = bool(sw[0] & 1 << SW_LID)
+    # The lock screen may start a few seconds later on another X server and
+    # turn the panel on again, so repeat both actions for a while.
+    changed = time.monotonic() if closed else None
+    due = changed
+    while True:
+        wait = None if due is None else max(0, due - time.monotonic())
+        if select.select([fd], [], [], wait)[0]:
+            try:
+                data = os.read(fd, 24 * 64)
+            except BlockingIOError:
+                continue
+            for i in range(0, len(data), 24):
+                kind, code, value = struct.unpack('<HHi', data[i + 16:i + 24])
+                if (kind, code) == (EV_SW, SW_LID):
+                    closed = bool(value)
+                    changed = due = time.monotonic() + (1 if closed else 0)
+                    print('lid', 'closed' if closed else 'open', flush=True)
+        if due is None or time.monotonic() < due:
+            continue
+        age = time.monotonic() - changed
+        if closed:
+            if not external():
+                xset('dpms', 'force', 'off')
+            due = time.monotonic() + (2 if age < 10 else 30)
+        else:
+            xset('dpms', 'force', 'on')
+            xset('s', 'reset')
+            due = time.monotonic() + 0.7 if age < 6 else None
+
+
+main()

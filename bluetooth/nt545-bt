@@ -1,0 +1,63 @@
+#!/bin/bash
+# Start Bluetooth on the NT545XLA and give the controller its factory address.
+# The address is kept in /etc/nt545-bt.addr (aa:bb:cc:dd:ee:ff), see docs/DRIVERS.md.
+# If the machine resets or hangs during a start, the marker stays behind and
+# later boots skip Bluetooth until "nt545-bt reset". A plain failure does not.
+S=/var/lib/nt545-bt M=$S/starting A=/etc/nt545-bt.addr
+say() { echo "nt545-bt: $*"; }
+fail() { say "$*"; exit 1; }
+
+# set <address>: wait for the controller, then set the address if it needs one
+set_address() {
+	python3 -I - "$1" <<'PY'
+import ctypes, select, socket, struct, sys, time
+a = bytes.fromhex(sys.argv[1].replace(':', ''))
+if len(a) != 6 or a[0] & 1 or not any(a[:3]): sys.exit('bad address in the file')
+m = socket.socket(31, socket.SOCK_RAW, 1)
+if ctypes.CDLL(None).bind(m.fileno(), struct.pack('<HHH', 31, 0xffff, 3), 6): sys.exit('no management socket')
+def cmd(op, data=b'', idx=0xffff):
+    m.send(struct.pack('<HHH', op, idx, len(data)) + data)
+    end = time.monotonic() + 5
+    while time.monotonic() < end:
+        if not select.select([m], [], [], 0.5)[0]: continue
+        d = m.recv(4096)
+        if struct.unpack('<H', d[:2])[0] in (1, 2) and d[6:8] == struct.pack('<H', op): return d[8], d[9:]
+    return None, b''
+def indexes(op):
+    st, d = cmd(op)
+    return struct.unpack('<%dH' % struct.unpack('<H', d[:2])[0], d[2:]) if st == 0 else ()
+end = time.monotonic() + 25; sent = False
+while time.monotonic() < end:
+    if 0 in indexes(0x03):
+        d = cmd(0x04, idx=0)[1]
+        if len(d) >= 6: sys.exit(None if d[:6] == a[::-1] else 'the controller uses another address')
+    if not sent and 0 in indexes(0x36):
+        st = cmd(0x39, a[::-1], 0)[0]
+        if st: sys.exit('setting the address failed: %s' % st)
+        sent = True
+    time.sleep(0.25)
+sys.exit('the controller did not become ready')
+PY
+}
+
+case ${1:-status} in
+start)
+	[ -s $A ] || fail "missing $A"
+	mkdir -p $S
+	[ -e $M ] && { say "the last start did not finish, skipping. Run: nt545-bt reset"; exit 0; }
+	trap 'rm -f $M; sync $S' EXIT
+	date >$M; sync $M $S
+	for m in bluetooth rfcomm bnep uhid uinput hidp pwrseq-qcom-wcn hci_uart nt545bt; do
+		modprobe $m || fail "module $m failed"
+	done
+	set_address "$(<$A)" || exit 1
+	say "ready"
+	;;
+reset)	rm -f $M; say "will start at the next boot" ;;
+status)
+	[ -e /sys/class/bluetooth/hci0 ] && say "controller present" || say "not running"
+	[ -e $M ] && say "blocked by an unfinished start from $(cat $M)"
+	exit 0
+	;;
+*) echo "usage: nt545-bt start|status|reset"; exit 2 ;;
+esac

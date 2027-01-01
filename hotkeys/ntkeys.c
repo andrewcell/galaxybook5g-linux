@@ -10,6 +10,50 @@
   __typeof__(&name) p##name = dlsym(lib, #name);                               \
   if (!p##name)                                                                \
   return 2
+#define BACKLIGHT "/sys/class/backlight/nt545-backlight/"
+
+static int read_level(const char *path) {
+  int v = -1;
+  FILE *f = fopen(path, "r");
+  if (!f)
+    return -1;
+  if (fscanf(f, "%d", &v) != 1)
+    v = -1;
+  fclose(f);
+  return v;
+}
+
+/* Proportional steps look even to the eye. */
+static int next_level(int b, int max, int up) {
+  int step = up ? b / 3 : b / 4;
+  if (step < 8)
+    step = 8;
+  b += up ? step : -step;
+  return b < 0 ? 0 : b > max ? max : b;
+}
+
+/* logind lets the active session set the panel level without root. */
+static int set_backlight(int up) {
+  int max = read_level(BACKLIGHT "max_brightness");
+  int b = read_level(BACKLIGHT "brightness");
+  char cmd[400];
+  if (max <= 0 || b < 0)
+    return 0;
+  b = next_level(b, max, up);
+  snprintf(cmd, sizeof cmd,
+           "busctl call org.freedesktop.login1 "
+           "/org/freedesktop/login1/session/auto org.freedesktop.login1.Session "
+           "SetBrightness ssu backlight nt545-backlight %d && "
+           "notify-send -t 1000 -h "
+           "string:x-canonical-private-synchronous:nt545-brightness "
+           "-h int:value:%d Brightness '%d%%'",
+           b, b * 100 / max, b * 100 / max);
+  if (system(cmd))
+    fputs("brightness change failed\n", stderr);
+  return 1;
+}
+
+#ifndef NTKEYS_TEST
 int main() {
   void *x = dlopen("libX11.so.6", RTLD_NOW),
        *xi = dlopen("libXi.so.6", RTLD_NOW);
@@ -60,7 +104,10 @@ int main() {
         system("notify-send -t 1000 -h "
                "string:x-canonical-private-synchronous:nt545-volume Audio "
                "\"$(wpctl get-volume @DEFAULT_AUDIO_SINK@)\"");
+    } else if ((k == 2 || k == 3) && set_backlight(k == 3)) {
+      continue;
     } else if (k == 2 || k == 3) {
+      /* No hardware backlight: dim the image only. */
       FILE *f = popen("LC_ALL=C xrandr --verbose | awk '/^eDP-1 "
                       "connected/{a=1} a&&/Brightness:/{print $2;exit}'",
                       "r");
@@ -107,3 +154,4 @@ int main() {
     }
   }
 }
+#endif

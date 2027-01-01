@@ -1,0 +1,118 @@
+--- a/board.c
++++ b/board.c
+@@ -4,6 +4,8 @@
+  */
+ 
+ #include <dt-bindings/sound/qcom,q6afe.h>
++#include <linux/delay.h>
++#include <linux/gpio/consumer.h>
+ #include <linux/module.h>
+ #include <linux/platform_device.h>
+ #include <sound/core.h>
+@@ -45,8 +47,82 @@
+ 	uint32_t sec_mi2s_clk_count;
+ 	uint32_t quat_mi2s_clk_count;
+ 	uint32_t quat_tdm_clk_count;
++	struct gpio_descs *spk_power;
+ };
+ 
++/*
++ * There is no speaker protection. Start at -20 dB (64), do not amplify beyond
++ * 0 dB (84) as in Windows, and keep the amplifiers at the +12 dB (8) that
++ * their driver sets. The UCM profile chooses the level.
++ */
++#define NT545_SPK_DIGITAL_START	64
++#define NT545_SPK_DIGITAL_MAX	84
++#define NT545_SPK_PA_MAX	8
++
++/* The output stages of both speaker amplifiers have switched power. */
++static int nt545_spk_power_event(struct snd_soc_dapm_widget *w,
++				 struct snd_kcontrol *kc, int event)
++{
++	struct snd_soc_card *card = snd_soc_dapm_to_card(w->dapm);
++	struct sdm845_snd_data *data = snd_soc_card_get_drvdata(card);
++	struct gpio_descs *d = data->spk_power;
++	int i;
++
++	if (!d)
++		return 0;
++
++	if (event == SND_SOC_DAPM_PRE_PMU) {
++		for (i = 0; i < d->ndescs; i++)
++			gpiod_set_value_cansleep(d->desc[i], 1);
++		usleep_range(5000, 5500);
++	} else {
++		for (i = d->ndescs - 1; i >= 0; i--)
++			gpiod_set_value_cansleep(d->desc[i], 0);
++	}
++
++	return 0;
++}
++
++static int nt545_late_probe(struct snd_soc_card *card)
++{
++	static const char * const digital[] = {
++		"RX7 Digital Volume", "RX8 Digital Volume",
++		"RX7 Mix Digital Volume", "RX8 Mix Digital Volume",
++	};
++	static const char * const pa[] = {
++		"SpkrLeft PA Volume", "SpkrRight PA Volume",
++	};
++	struct sdm845_snd_data *data = snd_soc_card_get_drvdata(card);
++	struct snd_kcontrol *kctl;
++	int i, ret;
++
++	if (!data->spk_power)
++		return 0;
++
++	for (i = 0; i < ARRAY_SIZE(digital); i++) {
++		/* The first call lowers the level, the second opens the range */
++		ret = snd_soc_limit_volume(card, digital[i], NT545_SPK_DIGITAL_START);
++		if (!ret)
++			ret = snd_soc_limit_volume(card, digital[i],
++						   NT545_SPK_DIGITAL_MAX);
++		if (ret)
++			return dev_err_probe(card->dev, ret, "cannot limit %s\n",
++					     digital[i]);
++	}
++
++	for (i = 0; i < ARRAY_SIZE(pa); i++) {
++		kctl = snd_soc_card_get_kcontrol(card, pa[i]);
++		if (!kctl)
++			return dev_err_probe(card->dev, -EINVAL, "cannot limit %s\n",
++					     pa[i]);
++		/* No snd_soc_limit_volume(): it would wake the amplifier here */
++		((struct soc_mixer_control *)kctl->private_value)->platform_max =
++			NT545_SPK_PA_MAX;
++	}
++
++	return 0;
++}
++
+ static struct snd_soc_jack_pin sdm845_jack_pins[] = {
+ 	{
+ 		.pin = "Headphone Jack",
+@@ -550,6 +626,9 @@
+ 	SND_SOC_DAPM_SPK("Left Spk", NULL),
+ 	SND_SOC_DAPM_SPK("Right Spk", NULL),
+ 	SND_SOC_DAPM_MIC("Int Mic", NULL),
++	SND_SOC_DAPM_SUPPLY("Speaker Power", SND_SOC_NOPM, 0, 0,
++			    nt545_spk_power_event,
++			    SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMD),
+ };
+ 
+ static const struct snd_kcontrol_new sdm845_snd_controls[] = {
+@@ -599,6 +678,13 @@
+ 	if (ret)
+ 		return ret;
+ 
++	data->spk_power = devm_gpiod_get_array_optional(dev, "speaker-power",
++							GPIOD_OUT_LOW);
++	if (IS_ERR(data->spk_power))
++		return dev_err_probe(dev, PTR_ERR(data->spk_power),
++				     "no speaker power pins\n");
++
++	card->late_probe = nt545_late_probe;
+ 	snd_soc_card_set_drvdata(card, data);
+ 
+ 	sdm845_add_ops(card);

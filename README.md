@@ -36,8 +36,8 @@ The driver column includes kernel drivers and relevant user-space tools. Candida
 | OpenGL | 🟢 Working | `msm` / `adreno`, Mesa Freedreno | Mesa Freedreno rendered on the Adreno 680. |
 | Vulkan | 🟢 Working | `msm` / `adreno`, Mesa Turnip | Mesa Turnip ran on the Adreno 680. |
 | Firefox | 🟠 Partial | Mesa Zink, Turnip | A separate Zink configuration resolved the black window. Browser GPU acceleration needs independent verification. |
-| Hardware backlight control | 🟠 Partial | `nt545bl` for the PMC8180C PWM (not yet in this repository) | Visible brightness changes confirmed between about 7% and 100% PWM duty. The module loads at boot and the level is restored after a reboot. |
-| Hardware video decoding | 🟠 Partial | `venus` with the [Surface Pro X SQ2 patches](https://github.com/robertijtsma/surface-pro-x-sq2-linux) adapted to this board, FFmpeg V4L2 M2M (not yet in this repository) | Short 1080p H.264 and HEVC clips decoded with output identical to software decoding, also after a reboot. It needs the decoder firmware from the laptop's own Windows installation, which is not provided here, and an FFmpeg fix for frames lost at the start. Firefox still decodes in software. VP9, 10-bit, 4K and long playback are untested. A build of this repository has no video decoder. |
+| Hardware backlight control | 🟠 Partial | [nt545bl](backlight/nt545bl.c) for the PMC8180C PWM | Visible brightness changes confirmed between about 7% and 100% PWM duty. The module loads at boot and the level is restored after a reboot. |
+| Hardware video decoding | 🟠 Partial | `venus` with [this patch](video/venus-nt545.patch), based on the [Surface Pro X SQ2 patches](https://github.com/robertijtsma/surface-pro-x-sq2-linux), FFmpeg V4L2 M2M | Short 1080p H.264 and HEVC clips decoded with output identical to software decoding, also after a reboot. It needs the decoder firmware from the laptop's own Windows installation, which is not provided here, and an [FFmpeg fix](video/ffmpeg-v4l2m2m-keep-packet.patch) for frames lost at the start. Firefox still decodes in software. VP9, 10-bit, 4K and long playback are untested. |
 
 ### Input and power management
 
@@ -47,10 +47,10 @@ The driver column includes kernel drivers and relevant user-space tools. Candida
 | Touchpad | 🟢 Working | [tcpdbus](trackpad/tcpdbus.c), [nt545tp](trackpad/nt545tp.c), `hid_multitouch` | The multitouch driver loaded and pointer movement worked. |
 | Volume keys | 🟠 Partial | [nt545-keys](hotkeys/ntkeys.c), WirePlumber | XFCE maps Fn+F6 to mute and Fn+F7/F8 to volume down/up. A volume-down event was observed. |
 | Suspend and resume | 🔴 Unverified | Linux PM core, platform firmware | No sleep and wake cycle recorded. |
-| Real-time clock (RTC) | 🟠 Partial | `nt545rtc` for the PMC8180 counter (not yet in this repository) | The clock is right before the network is up, also after a reboot. The driver only reads the counter and keeps the date offset in Linux. A full power-off is not yet tested, and wake alarms are not supported. |
+| Real-time clock (RTC) | 🟠 Partial | [nt545rtc](rtc/nt545rtc.c) for the PMC8180 counter | The clock is right before the network is up, also after a reboot. The driver only reads the counter and keeps the date offset in Linux. A full power-off is not yet tested, and wake alarms are not supported. |
 | Battery gauge | 🟢 Working | [nt545bat](power/nt545bat.c), UPower | Reads capacity, voltage, current, temperature and cycle count directly from the pack. |
 | AC adapter and charging | 🟠 Partial | `nt545chg` for the TI BQ25710 (not yet in this repository) | Port A with a 12 V / 3 A USB-PD adapter charged at about 515 mA, limited to 512 mA nominal, and resumed after two reconnects. Charging stopped by itself at 100%, and the charger came back after a reboot with the adapter attached and a full battery. Faster charging, booting with a partly charged battery, suspend and the second port are unverified. A build of this repository does not charge the battery. |
-| Lid switch | 🟠 Partial | `gpio-keys` | Four closes and opens were all detected. The XFCE lock screen stayed black after opening until a key was pressed. A helper for that is installed but not yet checked with the real lid. Do not enable suspend on lid close, because suspend is not yet tested. |
+| Lid switch | 🟠 Partial | `gpio-keys`, [nt545-lid](lid/nt545-lid) | Four closes and opens were all detected. The XFCE lock screen stayed black after opening until a key was pressed. A helper for that is installed but not yet checked with the real lid. Do not enable suspend on lid close, because suspend is not yet tested. |
 | Power button | 🟠 Partial | `qcom-pon`, `pm8941-pwrkey` | The input device registered. Physical short-press behavior is unverified. |
 | CPU frequency scaling | 🟢 Working | `qcom-cpufreq-hw` | Both clusters change speed with load: 300 to 1766 MHz and 826 to 3149 MHz. All eight cores held the top speed for 28 seconds at up to 69 °C without throttling. Longer loads are not yet tested. |
 | Thermal monitoring | 🟠 Partial | `qcom-tsens` | Thermal zones reported temperatures. Throttling remains unverified. |
@@ -61,10 +61,10 @@ The driver column includes kernel drivers and relevant user-space tools. Candida
 | Feature | Status | Driver or software | Test result or limitation |
 | --- | --- | --- | --- |
 | Wi-Fi | 🟠 Partial | `ath11k_pci`, `ath11k` | The QCA639x on PCIe 0 scanned for networks. Connectivity and throughput were not verified in this test. |
-| Bluetooth | 🟠 Partial | `hci_uart` with `btqca` for the QCA6390, `nt545bt` to enable the chip, BlueZ (not yet in this repository) | The controller starts at boot with its factory address. A Bluetooth LE mouse and a classic Bluetooth headset were paired and work. Wi-Fi scanning still works alongside it. Reconnecting after a reboot, the headset microphone and suspend are not yet verified. |
+| Bluetooth | 🟠 Partial | `hci_uart` with `btqca` for the QCA6390, [nt545bt](bluetooth/nt545bt.c) to enable the chip, BlueZ | The controller starts at boot with its factory address. A Bluetooth LE mouse and a classic Bluetooth headset were paired and work. Wi-Fi scanning still works alongside it. Reconnecting after a reboot, the headset microphone and suspend are not yet verified. |
 | LTE / 5G modem | 🟠 Partial | `mhi_pci_generic`, `mhi_wwan_ctrl` | The X55 appeared on PCIe 3. MBIM commands timed out and no data session was established. |
 | Headphones | 🟢 Working | [nt545audio](audio/machine.sh), `snd_soc_wcd934x`, [UCM](audio/ucm/HiFi.conf) | Audible 3.5 mm playback confirmed at 48 kHz with the clock patch. |
-| Built-in speakers | 🟠 Partial | `snd_soc_wsa881x` over the WCD9340 SoundWire bus (not yet in this repository) | Earlier tones went to the line outputs, but the calibration data of this laptop puts the speakers on the codec's digital speaker channels. Both WSA881x amplifiers work and both speakers are audible. The driver powers them through GPIO163 and GPIO165 only while in use and the sound profile keeps the level at -10 dB, because Linux has no speaker protection. Desktop sound plays through them and moves to the headphones when they are plugged in. See [audio diagnostics](docs/AUDIO.md). |
+| Built-in speakers | 🟠 Partial | `snd_soc_wsa881x` over the WCD9340 SoundWire bus with [these patches](speaker) | Earlier tones went to the line outputs, but the calibration data of this laptop puts the speakers on the codec's digital speaker channels. Both WSA881x amplifiers work and both speakers are audible. The driver powers them through GPIO163 and GPIO165 only while in use and the sound profile keeps the level at -10 dB, because Linux has no speaker protection. Desktop sound plays through them and moves to the headphones when they are plugged in. See [audio diagnostics](docs/AUDIO.md). |
 | Microphone | 🔴 Unverified | Candidate — `snd_soc_wcd934x`, QDSP6 | Recording has not been tested. |
 | Webcam | 🔴 Unavailable | — | No V4L2 capture device appeared on this boot. |
 | Headset jack detection | 🟢 Working | [snd_soc_wcd934x](patches/wcd934x-mbhc.patch), `snd_soc_wcd_mbhc` | The jack and headphone switch both tracked insertion and removal. |
@@ -83,6 +83,8 @@ Use Linux with Bash, Clang/LLVM including LLD, GNU make, GCC host tools, bc, bis
 JOBS=8 bash build.sh
 ```
 
+Then run `bash extras.sh` for Bluetooth, speakers, video decoding, backlight and the clock. See [Extra drivers](docs/DRIVERS.md) for what it builds and how to install it.
+
 The first build extracts and patches the kernel. Subsequent builds reuse `build/linux-N`. Move the build tree aside before changing patches. The build does not install anything on the host.
 
 | Output | Use |
@@ -90,9 +92,11 @@ The first build extracts and patches the kernel. Subsequent builds reuse `build/
 | `out/Nt545N.efi` | Compressed ARM64 EFI kernel |
 | `out/Nt545N.dtb` | Diagnostic baseline with ADSP and X55 |
 | `out/Nt545NA.dtb` | Adds the experimental WCD934x sound card |
+| `out/Nt545N-snd.dtb` | `Nt545N.dtb` with the sound card and the internal speakers, for use with the extra drivers |
 | `out/lib/modules/7.4.0-nt545n/` | Matching kernel modules and board drivers |
+| `out/extras/` | Modules from `extras.sh` |
 
-The DT overlays use numeric phandles. The build checks both the base and final DTB against hashes from the test machine. Investigate any mismatch before booting. See [Installation](docs/INSTALL.md), [Audio notes](docs/AUDIO.md) and [Sources and licensing](LICENSE.md).
+The DT overlays use numeric phandles. The build checks both the base and final DTB against hashes from the test machine. Investigate any mismatch before booting. See [Installation](docs/INSTALL.md), [Extra drivers](docs/DRIVERS.md), [Audio notes](docs/AUDIO.md) and [Sources and licensing](LICENSE.md).
 
 ## Reporting results
 

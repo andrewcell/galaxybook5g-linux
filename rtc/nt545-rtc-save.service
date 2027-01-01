@@ -1,0 +1,8 @@
+[Unit]
+Description=Save the NT545XLA real-time clock offset
+Requisite=nt545-rtc.service
+After=nt545-rtc.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/nt545-rtc save

@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/dts-v1/;
+/plugin/;
+/*
+ * NT545XLA Bluetooth: QCA6390 on the UART at 0xc8c000 (ACPI UR18), BT_EN on
+ * TLMM GPIO 170 (ACPI BTH0 PBUF for board id 3).
+ *
+ * No supplies are given on purpose. The rails are shared with the running
+ * WLAN half of the chip and Linux holds no votes on them. Linking them here
+ * would let Bluetooth power-off switch the rails off under WLAN. WLAN_EN
+ * (GPIO 169) is left out for the same reason.
+ *
+ * 0x34 is the TLMM phandle in the installed device tree, checked by nt545bt.c.
+ */
+&{/} {
+	nt545-bt-pmu {
+		compatible = "qcom,qca6390-pmu";
+		pinctrl-names = "default";
+		pinctrl-0 = <&nt545_bt_en>;
+		bt-enable-gpios = <0x34 170 0>;
+
+		regulators {
+			nt545_bt_aon: ldo0 {
+				regulator-name = "nt545_bt_aon";
+			};
+		};
+	};
+};
+
+&{/soc@0/pinctrl@3100000} {
+	nt545_bt_en: nt545-bt-en-state {
+		pins = "gpio170";
+		function = "gpio";
+		drive-strength = <2>;
+		output-low;
+		bias-pull-down;
+	};
+
+	/* Same pins and pulls as uart13 on the Flex 5G and Primus boards. */
+	nt545_bt_uart: nt545-bt-uart-state {
+		cts-pins {
+			pins = "gpio43";
+			function = "qup13";
+			bias-pull-down;
+		};
+
+		rts-tx-pins {
+			pins = "gpio44", "gpio45";
+			function = "qup13";
+			drive-strength = <2>;
+			bias-disable;
+		};
+
+		rx-pins {
+			pins = "gpio46";
+			function = "qup13";
+			bias-pull-up;
+		};
+	};
+};
+
+&{/soc@0/geniqup@cc0000/serial@c8c000} {
+	pinctrl-names = "default";
+	pinctrl-0 = <&nt545_bt_uart>;
+	status = "okay";
+
+	bluetooth {
+		compatible = "qcom,qca6390-bt";
+		vddaon-supply = <&nt545_bt_aon>;
+		max-speed = <3200000>;
+	};
+};

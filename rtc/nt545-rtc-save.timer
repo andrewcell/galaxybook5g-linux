@@ -1,0 +1,9 @@
+[Unit]
+Description=Save the NT545XLA real-time clock offset now and then
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=6h
+
+[Install]
+WantedBy=timers.target

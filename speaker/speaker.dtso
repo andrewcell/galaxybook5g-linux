@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: GPL-2.0
+/dts-v1/;
+/plugin/;
+/*
+ * audio/card.dtso plus the codec's SoundWire bus and two WSA881x amplifiers.
+ * The bus and amplifier nodes follow sdm845-wcd9340.dtsi and
+ * sdm850-samsung-w737.dts and were checked on the NT545XLA. GPIO 163 and 165
+ * switch the power of the amplifiers' output stages.
+ */
+&{/soc@0/slim-ngd@171c0000/slim@1} {
+ iface: ifd@0,0 { compatible="slim217,250"; reg=<0 0>; };
+ wc: codec@1,0 {
+  compatible="slim217,250"; reg=<1 0>;
+  slim-ifc-dev=<&iface>; #sound-dai-cells=<1>;
+  interrupts-extended=<0x34 123 4>;
+  interrupt-controller; #interrupt-cells=<1>; #address-cells=<1>; #size-cells=<1>;
+  reset-gpios=<0x34 143 0>;
+  clocks=<0x29 2>; clock-names="extclk";
+  #clock-cells=<0>; clock-frequency=<9600000>; clock-output-names="mclk";
+  vdd-buck-supply=<0x9e>; vdd-buck-sido-supply=<0x9e>;
+  vdd-tx-supply=<0x9e>; vdd-rx-supply=<0x9e>; vdd-io-supply=<0x9e>;
+  qcom,micbias1-microvolt=<1800000>; qcom,micbias2-microvolt=<1800000>;
+  qcom,micbias3-microvolt=<1800000>; qcom,micbias4-microvolt=<1800000>;
+  wcdgpio: gpio-controller@42 {
+   compatible = "qcom,wcd9340-gpio"; reg = <0x42 0x2>;
+   gpio-controller; #gpio-cells = <2>;
+  };
+  swm: soundwire@c85 {
+   compatible = "qcom,soundwire-v1.3.0"; reg = <0xc85 0x40>;
+   interrupts-extended = <&wc 20>;
+   qcom,dout-ports = <6>; qcom,din-ports = <2>;
+   qcom,ports-sinterval-low = /bits/ 8 <0x07 0x1f 0x3f 0x7 0x1f 0x3f 0x0f 0x0f>;
+   qcom,ports-offset1 = /bits/ 8 <0x01 0x02 0x0c 0x6 0x12 0x0d 0x07 0x0a>;
+   qcom,ports-offset2 = /bits/ 8 <0x00 0x00 0x1f 0x00 0x00 0x1f 0x00 0x00>;
+   #sound-dai-cells = <1>; clocks = <&wc>; clock-names = "iface";
+   #address-cells = <2>; #size-cells = <0>;
+   left_spkr: speaker@0,3 {
+    compatible = "sdw10217211000"; reg = <0 3>; qcom,port-mapping = <1 2 3 7>;
+    powerdown-gpios = <&wcdgpio 1 1>;
+    #thermal-sensor-cells = <0>; sound-name-prefix = "SpkrLeft"; #sound-dai-cells = <0>;
+   };
+   right_spkr: speaker@0,4 {
+    compatible = "sdw10217211000"; reg = <0 4>; qcom,port-mapping = <4 5 6 8>;
+    powerdown-gpios = <&wcdgpio 2 1>;
+    #thermal-sensor-cells = <0>; sound-name-prefix = "SpkrRight"; #sound-dai-cells = <0>;
+   };
+  };
+ };
+};
+&{/} {
+ sound {
+  compatible="samsung,nt545-audio";
+  model="NT545";
+  audio-routing="RX_BIAS","MCLK","Headphone Jack","HPHL","Headphone Jack","HPHR","SpkrLeft IN","SPK1 OUT","SpkrRight IN","SPK2 OUT","SpkrLeft SPKR PGA","Speaker Power","SpkrRight SPKR PGA","Speaker Power";
+  speaker-power-gpios=<0x34 163 0>,<0x34 165 0>;
+  slimcap-dai-link { link-name="SLIM Capture"; cpu {sound-dai=<0x9f 3>;}; platform {sound-dai=<0xa1>;}; codec {sound-dai=<&wc 1>;}; };
+  slim-dai-link { link-name="SLIM Playback"; cpu {sound-dai=<0x9f 2>;}; platform {sound-dai=<0xa1>;}; codec {sound-dai=<&left_spkr>,<&right_spkr>,<&swm 0>,<&wc 0>;}; };
+  mm2-dai-link { link-name="MultiMedia2"; cpu {sound-dai=<0xa0 1>;}; };
+  mm1-dai-link { link-name="MultiMedia1"; cpu {sound-dai=<0xa0 0>;}; };
+ };
+};

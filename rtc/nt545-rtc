@@ -1,0 +1,22 @@
+#!/bin/bash
+# Set the system clock from the PMIC counter at boot and keep the offset between
+# the counter and the date. State file: "<offset> <counter when saved>".
+S=/var/lib/nt545-rtc/state P=/sys/module/nt545rtc/parameters
+say() { echo "nt545-rtc: $*"; }
+
+case $1 in
+load)
+	[ -d $P ] && { say "already loaded"; exit 0; }
+	read -r o c 2>/dev/null <$S
+	[[ $o =~ ^[1-9][0-9]*$ && $c =~ ^[0-9]+$ ]] || { say "no saved offset, waiting for network time"; o=0 c=0; }
+	modprobe nt545rtc "offset=$o" "min_counter=$c" || exit 1
+	;;
+save)
+	# The kernel updates the offset from network time, hwclock -w does so by hand.
+	o=$(<$P/offset) c=$(<$P/counter) || exit 1
+	[ "$o" -gt 0 ] || { say "no offset yet, nothing saved"; exit 0; }
+	mkdir -p ${S%/*}
+	echo "$o $c" >$S.new && sync $S.new && mv $S.new $S && sync ${S%/*}
+	;;
+*) echo "usage: nt545-rtc load|save"; exit 2 ;;
+esac
