@@ -46,7 +46,7 @@ module_param(enable, bool, 0400);
 MODULE_PARM_DESC(enable, "Write to the charger. The default only logs decisions.");
 static bool port_b;
 module_param(port_b, bool, 0400);
-MODULE_PARM_DESC(port_b, "Accept an adapter on the second port, untested");
+MODULE_PARM_DESC(port_b, "Accept an adapter on port B as well");
 static int max_ma = NT_SOFT_MA;	/* the only ceiling tested so far */
 module_param(max_ma, int, 0400);
 MODULE_PARM_DESC(max_ma, "Charge current ceiling in mA, 128 to 3776, default 512");

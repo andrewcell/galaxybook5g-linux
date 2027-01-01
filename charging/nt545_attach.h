@@ -150,9 +150,14 @@ static inline struct nt_offer nt_contract(const struct nt_port *p)
 	return o;
 }
 
+/*
+ * Choose the port to charge from. An input that is already closed wins, so a
+ * second adapter never interrupts it and stays unused. Otherwise port A comes
+ * first. Both inputs must never be closed together.
+ */
 static inline enum nt_link nt_classify(const struct nt_port p[2], int port_b, int *port)
 {
-	int i, sinks = 0;
+	int i, usable, closed = 0, ready = -1, wait = -1;
 
 	*port = -1;
 	for (i = 0; i < 2; i++) {
@@ -163,18 +168,23 @@ static inline enum nt_link nt_classify(const struct nt_port p[2], int port_b, in
 			continue;
 		if (!nt_zero4(p[i].cp) && !(nt_port_sink(&p[i]) && nt_cp_on(&p[i])))
 			return NT_LINK_FAULT;
-		if ((p[i].state[3] & 3) == 1) {
-			sinks++;
-			*port = i;
+		if ((p[i].state[3] & 3) != 1)
+			continue;
+		usable = (i == 0 || port_b) && nt_port_sink(&p[i]) && nt_contract(&p[i]).pos;
+		if (nt_cp_on(&p[i])) {
+			if (closed++)
+				return NT_LINK_FAULT;
+			*port = usable ? i : -1;
+		} else if (usable && ready < 0) {
+			ready = i;
 		}
+		if (wait < 0)
+			wait = i;
 	}
-	if (!sinks)
-		return NT_LINK_NONE;
-	/* Two adapters need the vendor's arbitration. Leave them alone. */
-	if (sinks > 1 || (*port == 1 && !port_b) || !nt_port_sink(&p[*port]) ||
-	    !nt_contract(&p[*port]).pos)
-		return NT_LINK_WAIT;
-	return nt_cp_on(&p[*port]) ? NT_LINK_ON : NT_LINK_READY;
+	if (closed)
+		return *port >= 0 ? NT_LINK_ON : NT_LINK_WAIT;
+	*port = ready >= 0 ? ready : wait;
+	return ready >= 0 ? NT_LINK_READY : wait >= 0 ? NT_LINK_WAIT : NT_LINK_NONE;
 }
 
 static inline int nt_read_ports(const struct nt_hw *hw, struct nt_port p[2])

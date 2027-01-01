@@ -136,9 +136,9 @@ sudo systemctl daemon-reload
 sudo systemctl enable nt545-usbc.service
 ```
 
-After a reboot, `cat /sys/bus/platform/devices/*nt545-usb-c/ports` shows both ports. Plug in a device to see which one is A. Only port A charges by default.
+After a reboot, `cat /sys/bus/platform/devices/*nt545-usb-c/ports` shows both ports. Plug in a device to see which one is A. Only port A charges by default, see [Battery charging](CHARGING.md#install).
 
-Tested with one USB 3 card reader: 5 Gbps on both ports in both directions, 69 MB/s, plugged in at boot and while running, and on port B while port A charged at 12 V for less than two minutes. DisplayPort, hubs, drives that need a lot of power, and suspend are not tested.
+Tested with one USB 3 card reader: 5 Gbps on both ports in both directions, 69 MB/s, plugged in at boot and while running, and on each port while the other one charged at 12 V. DisplayPort, hubs, drives that need a lot of power, and suspend are not tested.
 
 ## Lid
 

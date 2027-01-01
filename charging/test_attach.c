@@ -21,6 +21,8 @@ enum fault {
 	F_MOISTURE, F_OFF_IGNORED, F_COUNT
 };
 
+static int P;	/* port with the adapter */
+
 struct board {
 	struct nt_port port[2];
 	int reg[256], ms, fault, calls, fail_at, closed, bad_close, was_closed;
@@ -28,9 +30,9 @@ struct board {
 
 static void unplug(struct board *b)
 {
-	memset(&b->port[0], 0, sizeof(b->port[0]));
-	memcpy(b->port[0].state, "\x00\x11\xff\x08", 4);
-	b->port[0].lp[0] = 0xa3;
+	memset(&b->port[P], 0, sizeof(b->port[P]));
+	memcpy(b->port[P].state, "\x00\x11\xff\x08", 4);
+	b->port[P].lp[0] = 0xa3;
 	b->closed = 0;
 	b->reg[NT_REG_STATUS] = 0;
 	b->reg[NT_REG_HOST] = 0x4100;
@@ -38,7 +40,7 @@ static void unplug(struct board *b)
 
 static void plug(struct board *b, const unsigned char *caps, unsigned int rdo)
 {
-	struct nt_port *p = &b->port[0];
+	struct nt_port *p = &b->port[P];
 
 	memcpy(p->state, "\x15\x24\xff\x19", 4);
 	p->lp[0] = 0xa1;
@@ -53,7 +55,7 @@ static struct board new_board(void)
 	b.reg[NT_REG_OPTION0] = 0xe70e;
 	b.reg[NT_REG_VOLTAGE] = 8696;
 	unplug(&b);
-	b.port[1] = b.port[0];
+	b.port[!P] = b.port[P];
 	plug(&b, adapter, RDO_5V3A);
 	return b;
 }
@@ -95,7 +97,7 @@ static int sim_switch(void *ctx, int i, int on)
 	if (on) {
 		/* Never close onto a high limit, a running charge or an unsafe port. */
 		b->bad_close |= b->reg[NT_REG_HOST] != NT_HOST_LOW || b->reg[NT_REG_CURRENT] ||
-				nt_port_bad(&b->port[0]) || nt_port_bad(&b->port[1]);
+				nt_port_bad(&b->port[P]) || nt_port_bad(&b->port[!P]);
 		if (b->fault == F_SWITCH_DEAD)
 			return 0;
 		b->closed = b->was_closed = 1;
@@ -104,9 +106,9 @@ static int sim_switch(void *ctx, int i, int on)
 		if (b->fault == F_UNPLUG)
 			unplug(b);
 		if (b->fault == F_OTHER_ADAPTER)
-			b->port[1] = b->port[0];
+			b->port[!P] = b->port[P];
 		if (b->fault == F_MOISTURE)
-			b->port[0].lp[0] = 0x81;
+			b->port[P].lp[0] = 0x81;
 	} else if (b->fault != F_OFF_IGNORED) {
 		b->closed = 0;
 		memset(b->port[i].cp, 0, 4);
@@ -138,7 +140,7 @@ static int sim_set(void *ctx, int reg, int val)
 static int sim_vbus(void *ctx)
 {
 	struct board *b = ctx;
-	int mv = nt_contract(&b->port[0]).mv;
+	int mv = nt_contract(&b->port[P]).mv;
 
 	if (broken(b) || b->fault == F_ADC)
 		return -5;
@@ -161,7 +163,7 @@ static void sim_wait(void *ctx, int ms)
 static const char *attach(struct board *b, struct nt_session *s, int *stuck)
 {
 	struct nt_hw hw = { b, sim_port, sim_select, sim_switch, sim_get, sim_set, sim_vbus, sim_wait };
-	const char *why = nt_start(&hw, s, 0, stuck);
+	const char *why = nt_start(&hw, s, P, stuck);
 
 	assert(!b->bad_close && b->ms < 30000 && !b->reg[NT_REG_CURRENT]);
 	return why;
@@ -213,9 +215,22 @@ static void classify(void)
 	b.port[0].state[0] = 0x14;		/* still negotiating */
 	b.port[0].state[3] = 0x19;
 	assert(nt_classify(b.port, 0, &port) == NT_LINK_WAIT);
-	b = new_board();
+	b = new_board();			/* two adapters: A first */
 	b.port[1] = b.port[0];
-	assert(nt_classify(b.port, 1, &port) == NT_LINK_WAIT);
+	assert(nt_classify(b.port, 1, &port) == NT_LINK_READY && port == 0);
+	memcpy(b.port[1].cp, "\0\1\0\1", 4);	/* B charges already and stays */
+	assert(nt_classify(b.port, 1, &port) == NT_LINK_ON && port == 1);
+	assert(nt_classify(b.port, 0, &port) == NT_LINK_WAIT);
+	memcpy(b.port[0].cp, "\0\1\0\1", 4);	/* both inputs closed */
+	assert(nt_classify(b.port, 1, &port) == NT_LINK_FAULT);
+	assert(nt_classify(b.port, 0, &port) == NT_LINK_FAULT);
+	memset(b.port[1].cp, 0, 4);		/* A charges, B is only plugged in */
+	assert(nt_classify(b.port, 1, &port) == NT_LINK_ON && port == 0);
+	assert(nt_classify(b.port, 0, &port) == NT_LINK_ON && port == 0);
+	b.port[0].state[0] = 0x14;		/* A lost its contract with the input closed */
+	assert(nt_classify(b.port, 1, &port) == NT_LINK_FAULT);
+	memset(b.port[0].cp, 0, 4);
+	assert(nt_classify(b.port, 1, &port) == NT_LINK_READY && port == 1);
 	unplug(&b);				/* only port B left */
 	assert(nt_classify(b.port, 0, &port) == NT_LINK_WAIT);
 	assert(nt_classify(b.port, 1, &port) == NT_LINK_READY && port == 1);
@@ -282,7 +297,7 @@ static void success(void)
 	/* input left on by the firmware: no new request, no switching */
 	b = new_board();
 	plug(&b, adapter, RDO_12V3A);
-	memcpy(b.port[0].cp, "\0\1\0\1", 4);
+	memcpy(b.port[P].cp, "\0\1\0\1", 4);
 	b.closed = 1; b.reg[NT_REG_STATUS] = 0x8000; b.reg[NT_REG_HOST] = 0x3c00;
 	assert(!attach(&b, &s, &stuck) && !s.opened && !b.was_closed);
 }
@@ -336,8 +351,10 @@ int main(void)
 	replug();
 	offers();
 	classify();
-	success();
-	faults();
+	for (P = 0; P < 2; P++) {
+		success();
+		faults();
+	}
 	puts("attach ok");
 	return 0;
 }
