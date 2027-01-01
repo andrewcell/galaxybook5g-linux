@@ -3,10 +3,15 @@
 # Once the NT545XLA audio DSP has crashed, every new start of it in the same
 # boot crashes again 40 s later, without end. Wait for the first crash, let the
 # kernel finish its recovery, switch the DSP off and ask for a reboot.
-for r in /sys/class/remoteproc/remoteproc*; do
-	[ "$(cat "$r/name" 2>/dev/null)" = adsp ] && break
-done
-[ "$(cat "$r/name" 2>/dev/null)" = adsp ] || { echo "nt545-adsp: no audio DSP"; exit 1; }
+# The DSP appears some seconds after this service has started at boot.
+adsp() {
+	for r in /sys/class/remoteproc/remoteproc*; do
+		[ "$(cat "$r/name" 2>/dev/null)" = adsp ] && return
+	done
+	return 1
+}
+for i in {1..60}; do adsp && break; sleep 2; done
+adsp || { echo "nt545-adsp: no audio DSP"; exit 1; }
 
 # Prints the whole log first, so a crash before this start is seen as well.
 exec 3< <(exec dmesg -w)
