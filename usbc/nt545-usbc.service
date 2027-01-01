@@ -1,0 +1,14 @@
+[Unit]
+Description=NT545XLA USB-C ports
+After=nt545-power.service
+Before=nt545-charge.service
+ConditionKernelVersion=7.4.0-nt545n
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/modprobe nt545usbc
+ExecStop=/usr/bin/modprobe -r nt545usbc
+
+[Install]
+WantedBy=multi-user.target

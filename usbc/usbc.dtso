@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/dts-v1/;
+/plugin/;
+/*
+ * NT545XLA USB-C ports as 5 V sources. Pins and buses come from the ACPI
+ * tables (EMEC, IC12, IC15).
+ *
+ * Port A: PD controller on i2c@a84000, PS5169 on i2c@c90000, a600000.usb.
+ * Port B: PD controller on i2c@c84000, PS5169 on i2c@a8c000, a800000.usb.
+ * The firmware has already set up GPIO 47/48 for i2c@c90000.
+ *
+ * Phandles of the installed device tree, checked by nt545usbc.c: tlmm 0x34,
+ * USB/DP PHYs 0x5e and 0x61.
+ */
+&{/soc@0/pinctrl@3100000} {
+	nt545_i2c11: nt545-i2c11-state {
+		pins = "gpio92", "gpio93";
+		function = "qup11";
+		drive-strength = <2>;
+		bias-pull-up;
+	};
+};
+
+&{/soc@0/geniqup@cc0000/i2c@c90000} {
+	clock-frequency = <400000>;
+	status = "okay";
+};
+
+&{/soc@0/geniqup@ac0000/i2c@a8c000} {
+	clock-frequency = <400000>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&nt545_i2c11>;
+	status = "okay";
+};
+
+&{/} {
+	nt545-usb-c {
+		compatible = "samsung,nt545-usb-c";
+
+		port-a {
+			vbus-gpios = <0x34 13 0>;
+			flip-gpios = <0x34 38 0>;
+			orientation-switch = <0x5e>;
+		};
+
+		port-b {
+			vbus-gpios = <0x34 14 0>;
+			flip-gpios = <0x34 58 0>;
+			orientation-switch = <0x61>;
+		};
+	};
+};

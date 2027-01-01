@@ -1,6 +1,6 @@
 # Extra drivers
 
-These modules and helpers add Bluetooth, internal speakers, hardware video decoding, panel backlight, the real-time clock, the microSD reader and lid handling to the kernel from `build.sh`. They are made for the NT545XLA only. The board modules check the machine name or the device tree and refuse to load elsewhere.
+These modules and helpers add Bluetooth, internal speakers, hardware video decoding, panel backlight, the real-time clock, the microSD reader, the USB-C ports and lid handling to the kernel from `build.sh`. They are made for the NT545XLA only. The board modules check the machine name or the device tree and refuse to load elsewhere.
 
 Battery charging has its own guide, [Battery charging](CHARGING.md), because it controls the battery directly. Internal storage is not included. It has only been read in a separate check.
 
@@ -15,9 +15,9 @@ bash extras.sh
 
 The result is `out/extras/lib/modules/7.4.0-nt545n/updates/nt545/`, with one directory per feature. Copy the ones you want to the same place under /usr/lib/modules on the laptop, then run `sudo depmod -a 7.4.0-nt545n`. Modules in `updates` take priority over the ones from the main build. Read the section of a feature before you copy its modules, and keep a boot entry that works without them.
 
-Use `out/Nt545N-snd.dtb` as the device tree for all features here. It is `Nt545N.dtb` with the sound card and the speakers.
+Use `out/Nt545N-usbc.dtb` as the device tree for all features here. It is `Nt545N.dtb` with the sound card, the speakers and orientation switching for USB-C. `out/Nt545N-snd.dtb` is the same without the USB-C part.
 
-The commands below run on the laptop in a copy of this repository. Reboot after installing. The Bluetooth, video and microSD device tree additions stay until the next reboot, and reloading the sound modules in a running system can break the sound card.
+The commands below run on the laptop in a copy of this repository. Reboot after installing. The Bluetooth, video, microSD and USB-C device tree additions stay until the next reboot, and reloading the sound modules in a running system can break the sound card.
 
 | Feature | Sources | Modules |
 | --- | --- | --- |
@@ -27,6 +27,7 @@ The commands below run on the laptop in a copy of this repository. Reboot after 
 | Backlight | [backlight](../backlight) | `nt545bl` |
 | Real-time clock | [rtc](../rtc) | `nt545rtc` |
 | microSD | [microsd](../microsd) | `nt545sd` |
+| USB-C | [usbc](../usbc) | `nt545usbc`, and `nt545pd` from charging |
 | Charging | [charging](../charging) | `nt545chg`, `nt545pd` |
 | Lid | [lid](../lid) | none, a Python helper |
 
@@ -53,7 +54,7 @@ Linux has no speaker protection on this laptop. Too much level can damage the sp
 
 1. Install the speaker modules, including `gpio-wcd934x`.
 2. Install the sound profile and the WirePlumber file as described in the [audio notes](AUDIO.md#playback-check).
-3. Boot with `Nt545N-snd.dtb`. The profile then offers the speakers and switches to the headphones when they are plugged in.
+3. Boot with `Nt545N-usbc.dtb` or `Nt545N-snd.dtb`. The profile then offers the speakers and switches to the headphones when they are plugged in.
 
 | Patch | Purpose |
 | --- | --- |
@@ -118,6 +119,26 @@ sudo systemctl enable nt545-sd.timer
 The timer starts the reader 90 seconds after boot and only if the audio DSP is running. If the laptop hangs during a start, later boots skip it until you run `sudo nt545-sd reset`. Unmount a card before you remove it.
 
 Tested with one 32 GB SDHC card: 256 MiB read and written with matching checksums at 7 to 30 MB/s, and three insertions in a row. The start by the timer works as well. Larger cards, other brands, removal during a write and suspend are not tested.
+
+## USB-C ports
+
+The port controllers detect a device by themselves, but the host has to switch on the 5 V supply and set the plug direction. `nt545usbc` does both, in the SoC's PHY and in the PS5169 redriver of each port. Without it, a device gets no power.
+
+It switches 5 V on only if the port controller reports a device twice in a row and no short or moisture, and off when the device is unplugged, a fault appears or the driver stops. It does not measure the current.
+
+1. Install `nt545usbc` and the modules from `charging`. The port controllers are reached through `nt545pd`. Charging itself can stay off.
+2. Boot with `Nt545N-usbc.dtb`. Keep the entry with the previous device tree. Without the new one, USB 3 works in one plug direction only.
+3. If you use the charging service, also install the current `nt545-charge` and `nt545chg`. Older versions treat a powered device as a fault.
+
+```sh
+sudo install -Dm644 usbc/nt545-usbc.service /etc/systemd/system/nt545-usbc.service
+sudo systemctl daemon-reload
+sudo systemctl enable nt545-usbc.service
+```
+
+After a reboot, `cat /sys/bus/platform/devices/*nt545-usb-c/ports` shows both ports. Plug in a device to see which one is A. Only port A charges by default.
+
+Tested with one USB 3 card reader: 5 Gbps on both ports in both directions, 69 MB/s, plugged in at boot and while running, and on port B while port A charged at 12 V for less than two minutes. DisplayPort, hubs, drives that need a lot of power, and suspend are not tested.
 
 ## Lid
 

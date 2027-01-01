@@ -222,6 +222,21 @@ static void classify(void)
 	b = new_board();
 	unplug(&b);
 	assert(nt_classify(b.port, 0, &port) == NT_LINK_NONE);
+	b = new_board();			/* adapter on A, a powered device on B */
+	memcpy(b.port[1].cp, "\1\0\0\0", 4);
+	b.port[1].state[0] = 3;
+	b.port[1].state[3] = 0x0f;
+	assert(nt_classify(b.port, 0, &port) == NT_LINK_READY && port == 0);
+	b.port[1].state[3] = 8;			/* just unplugged */
+	memcpy(b.port[1].cp, "\0\0\1\0", 4);
+	assert(nt_classify(b.port, 0, &port) == NT_LINK_READY && port == 0);
+	memcpy(b.port[1].cp, "\0\1\0\1", 4);	/* consumer closed without adapter */
+	assert(nt_classify(b.port, 0, &port) == NT_LINK_FAULT);
+	b = new_board();			/* only a powered device on A */
+	unplug(&b);
+	memcpy(b.port[0].cp, "\1\0\0\0", 4);
+	b.port[0].state[3] = 0x0f;
+	assert(nt_classify(b.port, 0, &port) == NT_LINK_NONE);
 }
 
 static void success(void)

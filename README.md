@@ -23,8 +23,8 @@ The driver column includes kernel drivers and relevant user-space tools. Candida
 | USB mass storage | 🟢 Working | `usb-storage`, `sd_mod` | The running system mounted its root filesystem from a USB drive. |
 | Internal installation | 🔴 Not implemented | `ufs-qcom` (disabled), EFI stub | The installer and boot flow for internal UFS are not provided. |
 | microSD reader | 🟢 Working | `sdhci-msm`, [nt545sd](microsd/nt545sd.c) | A 32 GB card was read and written with matching checksums at 7 to 30 MB/s and recognised again after each insertion. A timer starts the reader 90 seconds after boot. Cards of 64 GB and more and suspend are untested. |
-| USB-C peripherals | 🔴 Unverified | `dwc3-qcom-legacy`, `dwc3`, `xhci-hcd` | Check hot-plug and data transfer on each port. |
-| USB-C external display | 🔴 Unverified | Candidate — MSM DisplayPort, Type-C Alt Mode | Check DisplayPort Alt Mode, resolution changes and reconnects on supported ports. |
+| USB-C peripherals | 🟢 Working | `dwc3-qcom-legacy`, `xhci-hcd`, [nt545usbc](usbc/nt545usbc.c) | A card reader came up at 5 Gbps on both ports in both plug directions and read at 69 MB/s. It also works when plugged in at boot and while the other port charges. One USB stick kept disconnecting before the driver existed and was not tested again. Hubs, drives that need a lot of power and suspend are untested. |
+| USB-C external display | 🔴 Not implemented | Candidate — MSM DisplayPort, Type-C Alt Mode | The USB-C driver sets up USB only. DisplayPort Alt Mode needs more work in the kernel and the device tree. |
 
 ### Display, graphics and desktop
 
@@ -83,7 +83,7 @@ Use Linux with Bash, Clang/LLVM including LLD, GNU make, GCC host tools, bc, bis
 JOBS=8 bash build.sh
 ```
 
-Then run `bash extras.sh` for Bluetooth, speakers, video decoding, backlight, the clock, the microSD reader and battery charging. See [Extra drivers](docs/DRIVERS.md) for what it builds and how to install it.
+Then run `bash extras.sh` for Bluetooth, speakers, video decoding, backlight, the clock, the microSD reader, the USB-C ports and battery charging. See [Extra drivers](docs/DRIVERS.md) for what it builds and how to install it.
 
 The first build extracts and patches the kernel. Subsequent builds reuse `build/linux-N`. Move the build tree aside before changing patches. The build does not install anything on the host.
 
@@ -93,6 +93,7 @@ The first build extracts and patches the kernel. Subsequent builds reuse `build/
 | `out/Nt545N.dtb` | Diagnostic baseline with ADSP and X55 |
 | `out/Nt545NA.dtb` | Adds the experimental WCD934x sound card |
 | `out/Nt545N-snd.dtb` | `Nt545N.dtb` with the sound card and the internal speakers, for use with the extra drivers |
+| `out/Nt545N-usbc.dtb` | `Nt545N-snd.dtb` with orientation switching for the USB-C ports |
 | `out/lib/modules/7.4.0-nt545n/` | Matching kernel modules and board drivers |
 | `out/extras/` | Modules from `extras.sh` |
 

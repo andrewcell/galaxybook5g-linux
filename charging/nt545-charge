@@ -5,12 +5,22 @@ grep -aq 'samsung,nt545xla' /proc/device-tree/compatible
 soc=/sys/bus/platform/devices
 
 # The 5 V output controls must be low before the driver may close an input switch.
+# nt545usbc takes these pins over, also when the firmware left one high.
 source_pins_low() {
     local pin
     for pin in gpio13 gpio14; do
         awk -v pin="$pin" '$1 == pin || $1 == pin ":" { sub(/^[^:]*:/, ""); n++; ok = ($2 == "low" && $3 == "func0") }
             END { exit !(n == 1 && ok) }' /sys/kernel/debug/gpio || return 1
     done
+}
+
+usbc_runs() {
+    [[ -d /sys/module/nt545usbc ]] || return 1
+    for _ in {1..30}; do
+        compgen -G "/sys/bus/platform/drivers/nt545usbc/*nt545-usb-c" >/dev/null && return 0
+        sleep 0.1
+    done
+    return 1
 }
 
 start_ports() {
@@ -29,7 +39,7 @@ for path in "$soc"/c88000.i2c/i2c-*; do
     dev=/sys/bus/i2c/devices/$n-0009
     case ${1:-} in
     start)
-        if ! source_pins_low; then
+        if ! usbc_runs && ! source_pins_low; then
             echo "USB-C supply pins are not low, refusing to start" >&2
             exit 1
         fi

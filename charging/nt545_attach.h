@@ -158,6 +158,9 @@ static inline enum nt_link nt_classify(const struct nt_port p[2], int port_b, in
 	for (i = 0; i < 2; i++) {
 		if (nt_port_bad(&p[i]))
 			return NT_LINK_FAULT;
+		/* nt545usbc powers a device here, or has just stopped. */
+		if (!p[i].cp[1] && (p[i].state[3] & 3) != 1)
+			continue;
 		if (!nt_zero4(p[i].cp) && !(nt_port_sink(&p[i]) && nt_cp_on(&p[i])))
 			return NT_LINK_FAULT;
 		if ((p[i].state[3] & 3) == 1) {

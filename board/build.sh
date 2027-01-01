@@ -48,4 +48,8 @@ done
 dtc -q -I dts -O dtb speaker.dtso -o speaker.dtbo
 fdtoverlay -i base.dtb -o Nt545N-snd.dtb speaker.dtbo
 echo '92f28c17ba5c666b5df2633076e3c5a1c2ded401e71810de204720a834b11433  Nt545N-snd.dtb' | sha256sum -c
-cp Nt545N.dtb Nt545NA.dtb Nt545N-snd.dtb ../../out/
+# The USB-C PHYs register their orientation switch only with this property.
+cp Nt545N-snd.dtb Nt545N-usbc.dtb
+for p in 88e8000 88ee000; do fdtput Nt545N-usbc.dtb /soc@0/phy@$p orientation-switch; done
+echo 'f15c41c11e7cb8fee302ce12249ee340130109d9a8082e5dd9f495bc3c78e79a  Nt545N-usbc.dtb' | sha256sum -c
+cp Nt545N.dtb Nt545NA.dtb Nt545N-snd.dtb Nt545N-usbc.dtb ../../out/

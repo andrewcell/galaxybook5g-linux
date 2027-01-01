@@ -26,6 +26,7 @@ The limits follow the behaviour of Samsung's Windows driver, with stricter tempe
 | Charging again at 96% | Not tested |
 | More than 512 mA | Not tested |
 | Other adapters, 5 V and 9 V contracts | Not tested |
+| A USB device on port B while port A charges | Worked for less than two minutes, needs [nt545usbc](DRIVERS.md#usb-c-ports) |
 | Port B | Not tested, off by default (`port_b=1`) |
 | Suspend while charging | Not tested, do not suspend |
 

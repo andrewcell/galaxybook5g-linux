@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the modules for Bluetooth, speakers, video decoding, backlight, RTC,
-# microSD and battery charging.
+# microSD, USB-C and battery charging.
 # They load into the kernel made by build.sh, which stays unchanged: this works
 # in build/linux-extras, a copy with more options and patches. Run build.sh first.
 set -euo pipefail
@@ -44,7 +44,7 @@ make -C "$k" "$j" KBUILD_MODPOST_WARN=1 drivers/soc/qcom/mdt_loader.ko \
 awk -F'\t' '!seen[$2]++' "$k/Module.symvers" "$n/Module.symvers" >"$k/all.symvers"
 mv "$k/all.symvers" "$k/Module.symvers"
 
-for m in bluetooth rtc backlight video microsd charging; do
+for m in bluetooth rtc backlight video microsd charging usbc; do
   mkdir -p "build/extras/$m"
   cp "$m"/* "build/extras/$m/"
   case $m in
@@ -52,6 +52,7 @@ for m in bluetooth rtc backlight video microsd charging; do
     video) make -C build/extras/video venus.h ;;
     microsd) make -C build/extras/microsd sd.h ;;
     charging) make -C build/extras/charging pd.h ;;
+    usbc) make -C build/extras/usbc usbc.h ;;
   esac
   make -C "$k" M="$root/build/extras/$m" modules
 done
@@ -65,7 +66,7 @@ r=$(cat "$n/include/config/kernel.release")
 [[ $(cat "$k/include/config/kernel.release") == "$r" ]]
 dest=out/extras/lib/modules/$r/updates/nt545
 rm -rf out/extras
-for m in bluetooth rtc backlight video microsd charging speaker; do
+for m in bluetooth rtc backlight video microsd charging usbc speaker; do
   mkdir -p "$dest/$m"
   cp "build/extras/$m"/*.ko "$dest/$m/"
 done
