@@ -43,6 +43,10 @@ Linux has no protection for these speakers. The Windows driver package has tempe
 
 Earlier tests used the line outputs. The clock diagnostic below still describes them.
 
+## DSP crashes
+
+In two of about 45 boots the audio DSP stopped 51 seconds after boot ("charger_process ... USER-PD DOG detects stalled initialization"). The cause is unknown. Linux restarts the DSP, but the SLIMbus driver then wrote to a buffer it had already freed and every clock user hung, which froze most of the laptop. [qcom-ngd-ctrl.c.patch](../patches/qcom-ngd-ctrl.c.patch) returns an error instead. With it the laptop survived a forced DSP crash. The sound card does not come back by itself, so reboot to get sound again.
+
 ## Clock diagnostic
 
 Before the clock patch, a headphone tone test produced no sound with HPHL and HPHR powered. Jack detection reported disconnected. During a separate silent LINEOUT test the external clock was enabled at 19.2 MHz but ANA_BIAS read 0x00 and CLK_SYS_MCLK_PRG read 0x10. The driver divides the incoming clock by two. The kernel also warned about an unmatched clock disable during headset detection.

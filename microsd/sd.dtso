@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/dts-v1/;
+/plugin/;
+/*
+ * NT545XLA microSD reader: SDC2 of the SC8180X (ACPI SDC2, QCOM2466).
+ *
+ * The node follows sdhc_2 in sm8150.dtsi. Address, interrupt (GSI 236), stream
+ * ID (0x6a0), card detect (GPIO 96) and supplies come from the ACPI tables:
+ * LDO17_E 2.96 V for the card, LDO6_C 2.95 or 1.8 V for the signals. Both are
+ * used by the reader only and are missing in the installed device tree.
+ *
+ * Phandles of the installed device tree, all checked by nt545sd.c: gic 0x1,
+ * gem_noc 0x5, mc_virt 0x6, rpmhcc 0x29, rpmhpd 0x2b, gcc 0x2c, apps_smmu 0x2d,
+ * config_noc 0x2f, aggre2_noc 0x30, tlmm 0x34, bob 0x8c, and the performance
+ * levels low_svs 0x63 and svs 0x6d.
+ */
+&{/soc@0/rsc@18200000} {
+	nt545-sd-regulators-c {
+		compatible = "qcom,pmc8180c-rpmh-regulators";
+		qcom,pmic-id = "c";
+		vdd-l4-l5-l6-supply = <0x8c>;
+
+		nt545_sd_io: ldo6 {
+			regulator-name = "nt545_sd_io";
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <2960000>;
+			regulator-initial-mode = <3>;
+		};
+	};
+
+	nt545-sd-regulators-e {
+		compatible = "qcom,pmc8180-rpmh-regulators";
+		qcom,pmic-id = "e";
+		vdd-l13-l16-l17-supply = <0x8c>;
+
+		nt545_sd_card: ldo17 {
+			regulator-name = "nt545_sd_card";
+			regulator-min-microvolt = <2960000>;
+			regulator-max-microvolt = <2960000>;
+			regulator-initial-mode = <3>;
+		};
+	};
+};
+
+&{/soc@0/pinctrl@3100000} {
+	nt545_sd_on: nt545-sd-on-state {
+		clk-pins {
+			pins = "sdc2_clk";
+			drive-strength = <16>;
+			bias-disable;
+		};
+
+		cmd-data-pins {
+			pins = "sdc2_cmd", "sdc2_data";
+			drive-strength = <10>;
+			bias-pull-up;
+		};
+
+		cd-pins {
+			pins = "gpio96";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-pull-up;
+		};
+	};
+
+	nt545_sd_off: nt545-sd-off-state {
+		clk-pins {
+			pins = "sdc2_clk";
+			drive-strength = <2>;
+			bias-disable;
+		};
+
+		cmd-data-pins {
+			pins = "sdc2_cmd", "sdc2_data";
+			drive-strength = <2>;
+			bias-pull-up;
+		};
+
+		cd-pins {
+			pins = "gpio96";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-pull-up;
+		};
+	};
+};
+
+&{/soc@0} {
+	#address-cells = <2>;
+	#size-cells = <2>;
+
+	mmc@8804000 {
+		compatible = "qcom,sm8150-sdhci", "qcom,sdhci-msm-v5";
+		reg = <0 0x08804000 0 0x1000>;
+		interrupts = <0 204 4>, <0 222 4>;
+		interrupt-names = "hc_irq", "pwr_irq";
+		clocks = <0x2c 142>, <0x2c 143>, <0x29 0>;
+		clock-names = "iface", "core", "xo";
+		resets = <0x2c 31>;
+		iommus = <0x2d 0x6a0 0x0>;
+		interconnects = <0x30 16 0 0x06 1 0>, <0x05 0 0 0x2f 38 0>;
+		interconnect-names = "sdhc-ddr", "cpu-sdhc";
+		qcom,dll-config = <0x0007642c>;
+		qcom,ddr-config = <0x80040868>;
+		power-domains = <0x2b 0>;
+		operating-points-v2 = <&nt545_sd_opp>;
+		pinctrl-names = "default", "sleep";
+		pinctrl-0 = <&nt545_sd_on>;
+		pinctrl-1 = <&nt545_sd_off>;
+		vmmc-supply = <&nt545_sd_card>;
+		vqmmc-supply = <&nt545_sd_io>;
+		cd-gpios = <0x34 96 1>;
+		/* The contacts settle slowly, 200 ms led to failed starts. */
+		cd-debounce-delay-ms = <1000>;
+		bus-width = <4>;
+		/*
+		 * 202 MHz needs GPLL9, which is off while the rate is set, so
+		 * the clock does not switch. 100 MHz runs from GPLL0.
+		 */
+		max-frequency = <100000000>;
+		no-sdio;
+		no-mmc;
+
+		nt545_sd_opp: opp-table {
+			compatible = "operating-points-v2";
+
+			opp-19200000 {
+				opp-hz = /bits/ 64 <19200000>;
+				required-opps = <0x63>;
+				opp-peak-kBps = <1800000 400000>;
+				opp-avg-kBps = <100000 0>;
+			};
+
+			opp-50000000 {
+				opp-hz = /bits/ 64 <50000000>;
+				required-opps = <0x63>;
+				opp-peak-kBps = <1800000 400000>;
+				opp-avg-kBps = <100000 0>;
+			};
+
+			opp-100000000 {
+				opp-hz = /bits/ 64 <100000000>;
+				required-opps = <0x6d>;
+				opp-peak-kBps = <1800000 400000>;
+				opp-avg-kBps = <100000 0>;
+			};
+		};
+	};
+};

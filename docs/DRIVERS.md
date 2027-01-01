@@ -1,6 +1,6 @@
 # Extra drivers
 
-These modules and helpers add Bluetooth, internal speakers, hardware video decoding, panel backlight, the real-time clock and lid handling to the kernel from `build.sh`. They are made for the NT545XLA only. The board modules check the machine name or the device tree and refuse to load elsewhere.
+These modules and helpers add Bluetooth, internal speakers, hardware video decoding, panel backlight, the real-time clock, the microSD reader and lid handling to the kernel from `build.sh`. They are made for the NT545XLA only. The board modules check the machine name or the device tree and refuse to load elsewhere.
 
 Battery charging has its own guide, [Battery charging](CHARGING.md), because it controls the battery directly. Internal storage is not included. It has only been read in a separate check.
 
@@ -17,7 +17,7 @@ The result is `out/extras/lib/modules/7.4.0-nt545n/updates/nt545/`, with one dir
 
 Use `out/Nt545N-snd.dtb` as the device tree for all features here. It is `Nt545N.dtb` with the sound card and the speakers.
 
-The commands below run on the laptop in a copy of this repository. Reboot after installing. The Bluetooth and video device tree additions stay until the next reboot, and reloading the sound modules in a running system can break the sound card.
+The commands below run on the laptop in a copy of this repository. Reboot after installing. The Bluetooth, video and microSD device tree additions stay until the next reboot, and reloading the sound modules in a running system can break the sound card.
 
 | Feature | Sources | Modules |
 | --- | --- | --- |
@@ -26,6 +26,7 @@ The commands below run on the laptop in a copy of this repository. Reboot after 
 | Video decoding | [video](../video) | `nt545venus`, `venus-core`, `venus-dec`, `videocc-sm8150` and helpers |
 | Backlight | [backlight](../backlight) | `nt545bl` |
 | Real-time clock | [rtc](../rtc) | `nt545rtc` |
+| microSD | [microsd](../microsd) | `nt545sd` |
 | Charging | [charging](../charging) | `nt545chg`, `nt545pd` |
 | Lid | [lid](../lid) | none, a Python helper |
 
@@ -102,6 +103,21 @@ sudo install -Dm644 -t /etc/systemd/system rtc/nt545-rtc.service rtc/nt545-rtc-s
 sudo systemctl daemon-reload
 sudo systemctl enable nt545-rtc.service nt545-rtc-save.timer
 ```
+
+## microSD
+
+`nt545sd` adds the card reader (SDC2) and its two supplies to the running device tree until the next reboot. The SD host driver is part of the kernel. The reader runs at 100 MHz. 200 MHz needs a clock source that is off when the rate is set, so it is not offered.
+
+```sh
+sudo install -Dm755 microsd/nt545-sd /usr/local/sbin/nt545-sd
+sudo install -Dm644 -t /etc/systemd/system microsd/nt545-sd.service microsd/nt545-sd.timer
+sudo systemctl daemon-reload
+sudo systemctl enable nt545-sd.timer
+```
+
+The timer starts the reader 90 seconds after boot and only if the audio DSP is running. If the laptop hangs during a start, later boots skip it until you run `sudo nt545-sd reset`. Unmount a card before you remove it.
+
+Tested with one 32 GB SDHC card: 256 MiB read and written with matching checksums at 7 to 30 MB/s, and three insertions in a row. The service was started by hand in these tests. A successful start by the timer, larger cards, other brands, removal during a write and suspend are not tested.
 
 ## Lid
 

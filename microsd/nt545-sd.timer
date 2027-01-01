@@ -1,0 +1,9 @@
+[Unit]
+Description=Start the NT545XLA microSD reader once the audio DSP has settled
+
+[Timer]
+OnBootSec=90
+AccuracySec=5
+
+[Install]
+WantedBy=timers.target

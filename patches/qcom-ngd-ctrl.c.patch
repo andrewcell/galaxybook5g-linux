@@ -1,0 +1,17 @@
+--- a/drivers/slimbus/qcom-ngd-ctrl.c
++++ b/drivers/slimbus/qcom-ngd-ctrl.c
+@@ -820,6 +820,14 @@
+ 		return -EINVAL;
+ 	}
+ 
++	/*
++	 * After a crash of the DSP the buffers are gone, but the codec driver
++	 * still sends messages while its devices are removed. The core only
++	 * releases the transaction for a timeout.
++	 */
++	if (!ctrl->tx_base)
++		return -ETIMEDOUT;
++
+ 	pbuf = qcom_slim_ngd_tx_msg_get(ctrl, txn->rl, &tx_sent);
+ 	if (!pbuf) {
+ 		dev_err(ctrl->dev, "Message buffer unavailable\n");

@@ -1,0 +1,6 @@
+[Unit]
+Description=NT545XLA microSD reader
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/nt545-sd start

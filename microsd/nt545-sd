@@ -1,0 +1,39 @@
+#!/bin/bash
+# Start the NT545XLA microSD reader once the audio DSP has settled. The DSP
+# crashed 51 s after boot in two of about 45 boots, for an unknown reason, so
+# nothing is changed before that. If the machine hangs during a start, the
+# marker stays behind and later boots skip the reader until "nt545-sd reset".
+S=/var/lib/nt545-sd M=$S/starting
+say() { echo "nt545-sd: $*"; }
+up() { cut -d. -f1 /proc/uptime; }
+
+case ${1:-status} in
+start)
+	[ -d /sys/module/nt545sd ] && { say "already running"; exit 0; }
+	mkdir -p $S
+	[ -e $M ] && { say "the last start did not finish, skipping. Run: nt545-sd reset"; exit 0; }
+	while [ "$(up)" -lt 75 ]; do sleep 1; done
+	for r in /sys/class/remoteproc/remoteproc*; do
+		[ "$(cat "$r/name")" != adsp ] || [ "$(cat "$r/state")" = running ] ||
+			{ say "the audio DSP is not running, not starting"; exit 1; }
+	done
+	date >$M; sync $M $S
+	trap 'rm -f $M; sync $S' EXIT
+	modprobe nt545sd || { say "module failed"; exit 1; }
+	for i in {1..50}; do
+		for h in /sys/bus/platform/devices/8804000.mmc/mmc_host/mmc*; do
+			[ -e "$h" ] && { sleep 2; say "ready"; exit 0; }
+		done
+		sleep 0.1
+	done
+	say "no reader appeared"; exit 1
+	;;
+reset)	rm -f $M; say "will start at the next boot" ;;
+status)
+	[ -d /sys/module/nt545sd ] && say "running" || say "not running"
+	ls /sys/bus/mmc/devices 2>/dev/null
+	[ -e $M ] && say "blocked by an unfinished start from $(cat $M)"
+	exit 0
+	;;
+*) echo "usage: nt545-sd start|status|reset"; exit 2 ;;
+esac
