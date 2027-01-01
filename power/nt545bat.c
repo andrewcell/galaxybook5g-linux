@@ -11,6 +11,52 @@ struct nt_bat {
 	struct delayed_work poll;
 };
 
+#define BATTERY_MODE	0x03
+#define DESIGN_VOLTAGE	0x19
+#define CAPM		0x8000	/* capacity registers count in 10 mWh */
+
+/* nt_mah: capacity register value in mAh, for either BatteryMode unit */
+static int nt_mah(int raw, int mode, int design_mv)
+{
+	if (!(mode & CAPM))
+		return raw;
+	if (design_mv < 5000 || design_mv > 20000)
+		return -ENODATA;
+	return (raw * 10000 + design_mv / 2) / design_mv;
+}
+
+/* The bus controller returns 0xffff for a read the pack did not answer. */
+static int nt_read(struct i2c_client *cl, int reg)
+{
+	int n = i2c_smbus_read_word_data(cl, reg);
+
+	return n == 0xffff ? -ENODATA : n;
+}
+
+/* The unit can change at runtime, so it must be the same before and after. */
+static int nt_read_mah(struct i2c_client *cl, int reg)
+{
+	int raw, mode, after, mv = 0;
+
+	mode = nt_read(cl, BATTERY_MODE);
+	if (mode < 0)
+		return mode;
+	raw = nt_read(cl, reg);
+	if (raw < 0)
+		return raw;
+	if (mode & CAPM) {
+		mv = nt_read(cl, DESIGN_VOLTAGE);
+		if (mv < 0)
+			return mv;
+	}
+	after = nt_read(cl, BATTERY_MODE);
+	if (after < 0)
+		return after;
+	if ((mode ^ after) & CAPM)
+		return -EAGAIN;
+	return nt_mah(raw, mode, mv);
+}
+
 #define P(x) POWER_SUPPLY_PROP_##x
 static const enum power_supply_property props[] = {
 	P(PRESENT), P(STATUS), P(CAPACITY), P(VOLTAGE_NOW), P(CURRENT_NOW),
@@ -36,7 +82,12 @@ static int nt_get(struct power_supply *psy, enum power_supply_property p,
 	case P(CYCLE_COUNT): reg = 23; break;
 	default: return -EINVAL;
 	}
-	n = i2c_smbus_read_word_data(b->client, reg);
+	if (reg == 15 || reg == 16 || reg == 24)
+		n = nt_read_mah(b->client, reg);
+	else if (reg == 10)	/* 0xffff is -1 mA here */
+		n = i2c_smbus_read_word_data(b->client, reg);
+	else
+		n = nt_read(b->client, reg);
 	if (n < 0)
 		return n;
 	if (p == P(STATUS)) {
@@ -78,9 +129,9 @@ static int nt_probe(struct i2c_client *cl)
 
 	if (!of_machine_is_compatible("samsung,nt545xla") || cl->addr != 0x0b)
 		return -ENODEV;
-	/* Only expose mAh-based packs. Never change BatteryMode. */
-	mode = i2c_smbus_read_word_data(cl, 3);
-	if (mode < 0 || (mode & BIT(15)))
+	/* Both capacity units are handled. Never change BatteryMode. */
+	mode = nt_read(cl, BATTERY_MODE);
+	if (mode < 0)
 		return -ENODEV;
 	b = devm_kzalloc(&cl->dev, sizeof(*b), GFP_KERNEL);
 	if (!b)
