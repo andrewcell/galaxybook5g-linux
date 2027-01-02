@@ -43,6 +43,17 @@ Linux has no protection for these speakers. The Windows driver package has tempe
 
 Earlier tests used the line outputs. The clock diagnostic below still describes them.
 
+## Monitor sound
+
+Both DisplayPort controllers can take sound from the DSP. It has one DisplayPort output (AFE port 0x6020), and a parameter chooses the controller. The sound card has a stream of its own for each USB-C port, device 2 for port A and device 3 for port B, so the speakers keep working next to them. Playing on two monitors at once is not tested. Four things had to be solved:
+
+- The DSP refuses to start the output ("AFE enable for port 0x6020 failed") until the display sends audio packets. ALSA starts the DSP side first, so the card starts the display's sound before that.
+- PipeWire opens every output to see what it can do. If one fails, it drops the whole profile, speakers included. Without a monitor the driver therefore accepts the stream but leaves the DSP alone.
+- For the same reason the routes to the monitors belong to the verb of the UCM profile, not to its devices. PipeWire opens the streams before it enables a device.
+- When a monitor is unplugged during playback, the stream stands still without an error. When it comes back, the card reports an underrun, and the program starts the stream again. The log then shows "AFE close failed" once, because the DSP has already stopped.
+
+`amixer -c0 contents | grep -A2 'DP. Jack'` shows whether a monitor with sound is connected.
+
 ## DSP crashes
 
 In two of about 48 boots the audio DSP stopped 40 seconds after its start ("charger_process ... USER-PD DOG detects stalled initialization"). Its firmware also runs a battery manager, and when that does not finish its start-up in time the whole DSP goes down. A reboot brings sound back.

@@ -1,0 +1,90 @@
+--- a/sound/soc/qcom/qdsp6/q6afe.c
++++ b/sound/soc/qcom/qdsp6/q6afe.c
+@@ -31,6 +31,7 @@
+ #define AFE_SVC_CMD_SET_PARAM		0x000100f3
+ #define AFE_PORT_CMDRSP_GET_PARAM_V2	0x00010106
+ #define AFE_PARAM_ID_HDMI_CONFIG	0x00010210
++#define AFE_PARAM_ID_HDMI_DPTX_IDX_CFG	0x000102b6
+ #define AFE_MODULE_AUDIO_DEV_INTERFACE	0x0001020C
+ #define AFE_MODULE_TDM			0x0001028A
+ 
+@@ -651,6 +652,7 @@
+ 	wait_queue_head_t wait;
+ 	union afe_port_config port_cfg;
+ 	struct afe_param_id_slot_mapping_cfg *scfg;
++	bool dp_idle;
+ 	struct aprv2_ibasic_rsp_result_t result;
+ 	int token;
+ 	int id;
+@@ -686,7 +688,11 @@
+  */
+ 
+ static struct afe_port_map port_maps[AFE_PORT_MAX] = {
+-	[HDMI_RX] = { AFE_PORT_ID_MULTICHAN_HDMI_RX, HDMI_RX, 1, 1},
++	/*
++	 * NT545XLA: no HDMI output, but two DisplayPort controllers that share
++	 * one DSP port. HDMI_RX stands for the second one.
++	 */
++	[HDMI_RX] = { AFE_PORT_ID_HDMI_OVER_DP_RX, HDMI_RX, 1, 1},
+ 	[SLIMBUS_0_RX] = { AFE_PORT_ID_SLIMBUS_MULTI_CHAN_0_RX,
+ 				SLIMBUS_0_RX, 1, 1},
+ 	[SLIMBUS_1_RX] = { AFE_PORT_ID_SLIMBUS_MULTI_CHAN_1_RX,
+@@ -1336,6 +1342,11 @@
+ 		return -EINVAL;
+ 	}
+ 
++	if (port->dp_idle) {
++		port->dp_idle = false;
++		return 0;
++	}
++
+ 	pkt_size = APR_HDR_SIZE + sizeof(*stop);
+ 	void *p __free(kfree) = kzalloc(pkt_size, GFP_KERNEL);
+ 	if (!p)
+@@ -1703,6 +1714,20 @@
+ 		dma_cfg->active_channels_mask = (1 << cfg->num_channels) - 1;
+ }
+ EXPORT_SYMBOL_GPL(q6afe_cdc_dma_port_prepare);
++struct afe_param_id_hdmi_dptx_idx_cfg {
++	u32 minor_version;
++	u32 dptx_idx;
++} __packed;
++
++static bool dp_sink[2];
++
++/* Tell whether a monitor runs on a DisplayPort controller. */
++void q6afe_dp_set_sink(int controller, bool on)
++{
++	WRITE_ONCE(dp_sink[controller], on);
++}
++EXPORT_SYMBOL_GPL(q6afe_dp_set_sink);
++
+ /**
+  * q6afe_port_start() - Start a afe port
+  *
+@@ -1719,6 +1744,25 @@
+ 	struct apr_pkt *pkt;
+ 	int pkt_size;
+ 
++	if (port_id == AFE_PORT_ID_HDMI_OVER_DP_RX) {
++		struct afe_param_id_hdmi_dptx_idx_cfg dptx = {
++			.minor_version = 1,
++			.dptx_idx = port->token == HDMI_RX,
++		};
++
++		/*
++		 * Sound servers open every output to see what it can do. Let
++		 * them, but leave the DSP alone while there is no clock.
++		 */
++		port->dp_idle = !READ_ONCE(dp_sink[dptx.dptx_idx]);
++		if (port->dp_idle)
++			return 0;
++		ret = q6afe_port_set_param_v2(port, &dptx, AFE_PARAM_ID_HDMI_DPTX_IDX_CFG,
++					      AFE_MODULE_AUDIO_DEV_INTERFACE, sizeof(dptx));
++		if (ret)
++			return ret;
++	}
++
+ 	ret  = q6afe_port_set_param_v2(port, &port->port_cfg, param_id,
+ 				       AFE_MODULE_AUDIO_DEV_INTERFACE,
+ 				       sizeof(port->port_cfg));

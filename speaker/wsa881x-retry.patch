@@ -1,0 +1,16 @@
+--- a/sound/soc/codecs/wsa881x.c
++++ b/sound/soc/codecs/wsa881x.c
+@@ -1207,6 +1207,13 @@
+ 
+ 	ret = sdw_slave_wait_for_init(slave, WSA881X_PROBE_TIMEOUT);
+ 	if (ret) {
++		/* Seen on first use minutes after boot, the next attempt works. */
++		gpiod_set_value_cansleep(wsa881x->sd_n, 1);
++		msleep(20);
++		gpiod_set_value_cansleep(wsa881x->sd_n, 0);
++		ret = sdw_slave_wait_for_init(slave, WSA881X_PROBE_TIMEOUT);
++	}
++	if (ret) {
+ 		gpiod_set_value_cansleep(wsa881x->sd_n, 1);
+ 		return ret;
+ 	}

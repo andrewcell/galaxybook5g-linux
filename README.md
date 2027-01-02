@@ -24,7 +24,7 @@ The driver column includes kernel drivers and relevant user-space tools. Candida
 | Internal installation | 🔴 Not implemented | `ufs-qcom` (disabled), EFI stub | The installer and boot flow for internal UFS are not provided. |
 | microSD reader | 🟢 Working | `sdhci-msm`, [nt545sd](microsd/nt545sd.c) | A 32 GB card was read and written with matching checksums at 7 to 30 MB/s and recognised again after each insertion. A timer starts the reader 90 seconds after boot. Cards of 64 GB and more and suspend are untested. |
 | USB-C peripherals | 🟢 Working | `dwc3-qcom-legacy`, `xhci-hcd`, [nt545usbc](usbc/nt545usbc.c) | A card reader came up at 5 Gbps on both ports in both plug directions and read at 69 MB/s. It also works when plugged in at boot and while the other port charges. A dock with a USB 3 hub and a network adapter works as well. One USB stick kept disconnecting before the driver existed and was not tested again. USB on port B also starts with a charger attached there at boot. Drives that need a lot of power and suspend are untested. |
-| USB-C external display | 🟠 Partial | `msm_dp` with [a fix](patches/msm-dp-failed-link.patch), [nt545usbc](usbc/nt545usbc.c) | One HDMI dock showed 3840x2160 at 30 Hz on both ports, next to the internal panel, with USB 3 and the dock's network adapter in use. It also works when plugged in at boot and while the other port charges. The driver uses two lanes, so 4K at 60 Hz is not available. Other adapters and modes, sound over the cable and suspend are untested. |
+| USB-C external display | 🟠 Partial | `msm_dp` with [a fix](patches/msm-dp-failed-link.patch), [nt545usbc](usbc/nt545usbc.c) | One HDMI dock showed 3840x2160 at 30 Hz on both ports, next to the internal panel, with USB 3 and the dock's network adapter in use. It also works when plugged in at boot and while the other port charges. The driver uses two lanes, so 4K at 60 Hz is not available. A [helper](usbc/nt545-monitor-switch) for XFCE switches the picture on after the dock moves to the other port. Other adapters and modes and suspend are untested. |
 
 ### Display, graphics and desktop
 
@@ -65,6 +65,7 @@ The driver column includes kernel drivers and relevant user-space tools. Candida
 | LTE / 5G modem | 🟠 Partial | `mhi_pci_generic`, `mhi_wwan_ctrl` | The X55 appeared on PCIe 3. MBIM commands timed out and no data session was established. |
 | Headphones | 🟢 Working | [nt545audio](audio/machine.sh), `snd_soc_wcd934x`, [UCM](audio/ucm/HiFi.conf) | Audible 3.5 mm playback confirmed at 48 kHz with the clock patch. |
 | Built-in speakers | 🟠 Partial | `snd_soc_wsa881x` over the WCD9340 SoundWire bus with [these patches](speaker) | Earlier tones went to the line outputs, but the calibration data of this laptop puts the speakers on the codec's digital speaker channels. Both WSA881x amplifiers work and both speakers are audible. The driver powers them through GPIO163 and GPIO165 only while in use and the sound profile keeps the level at -10 dB, because Linux has no speaker protection. Desktop sound plays through them and moves to the headphones when they are plugged in. See [audio diagnostics](docs/AUDIO.md). |
+| Monitor sound | 🟢 Working | `msm_dp`, `q6afe` and the sound card with [these patches](monitor-sound), [UCM](audio/ucm/HiFi.conf) | A listener heard the left and right test tones on a monitor behind an HDMI dock, on both USB-C ports, and Firefox through the desktop. Sound comes back by itself after the cable was pulled during playback. Only 48 kHz stereo and one monitor were tested. |
 | Microphone | 🔴 Unverified | Candidate — `snd_soc_wcd934x`, QDSP6 | Recording has not been tested. |
 | Webcam | 🔴 Unavailable | — | No V4L2 capture device appeared on this boot. |
 | Headset jack detection | 🟢 Working | [snd_soc_wcd934x](patches/wcd934x-mbhc.patch), `snd_soc_wcd_mbhc` | The jack and headphone switch both tracked insertion and removal. |
@@ -83,7 +84,7 @@ Use Linux with Bash, Clang/LLVM including LLD, GNU make, GCC host tools, bc, bis
 JOBS=8 bash build.sh
 ```
 
-Then run `bash extras.sh` for Bluetooth, speakers, video decoding, backlight, the clock, the microSD reader, the USB-C ports and battery charging. See [Extra drivers](docs/DRIVERS.md) for what it builds and how to install it.
+Then run `bash extras.sh` for Bluetooth, speakers, monitor sound, video decoding, backlight, the clock, the microSD reader, the USB-C ports and battery charging. See [Extra drivers](docs/DRIVERS.md) for what it builds and how to install it.
 
 The first build extracts and patches the kernel. Subsequent builds reuse `build/linux-N`. Move the build tree aside before changing patches. The build does not install anything on the host.
 
@@ -94,7 +95,7 @@ The first build extracts and patches the kernel. Subsequent builds reuse `build/
 | `out/Nt545NA.dtb` | Adds the experimental WCD934x sound card |
 | `out/Nt545N-snd.dtb` | `Nt545N.dtb` with the sound card and the internal speakers, for use with the extra drivers |
 | `out/Nt545N-usbc.dtb` | `Nt545N-snd.dtb` with orientation switching for the USB-C ports |
-| `out/Nt545N-dp.dtb` | `Nt545N-usbc.dtb` with monitor outputs on the USB-C ports |
+| `out/Nt545N-dp.dtb` | `Nt545N-usbc.dtb` with monitor outputs and their sound on the USB-C ports |
 | `out/lib/modules/7.4.0-nt545n/` | Matching kernel modules and board drivers |
 | `out/extras/` | Modules from `extras.sh` |
 

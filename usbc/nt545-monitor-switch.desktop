@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=NT545XLA monitor switch
+Comment=Use a monitor after it moved to the other USB-C port
+Exec=/usr/local/bin/nt545-monitor-switch
+OnlyShowIn=XFCE;
+NoDisplay=true

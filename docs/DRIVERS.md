@@ -1,6 +1,6 @@
 # Extra drivers
 
-These modules and helpers add Bluetooth, internal speakers, hardware video decoding, panel backlight, the real-time clock, the microSD reader, the USB-C ports and lid handling to the kernel from `build.sh`. They are made for the NT545XLA only. The board modules check the machine name or the device tree and refuse to load elsewhere.
+These modules and helpers add Bluetooth, internal speakers, sound on a monitor, hardware video decoding, panel backlight, the real-time clock, the microSD reader, the USB-C ports and lid handling to the kernel from `build.sh`. They are made for the NT545XLA only. The board modules check the machine name or the device tree and refuse to load elsewhere.
 
 Battery charging has its own guide, [Battery charging](CHARGING.md), because it controls the battery directly. Internal storage is not included. It has only been read in a separate check.
 
@@ -15,14 +15,14 @@ bash extras.sh
 
 The result is `out/extras/lib/modules/7.4.0-nt545n/updates/nt545/`, with one directory per feature. Copy the ones you want to the same place under /usr/lib/modules on the laptop, then run `sudo depmod -a 7.4.0-nt545n`. Modules in `updates` take priority over the ones from the main build. Read the section of a feature before you copy its modules, and keep a boot entry that works without them.
 
-Use `out/Nt545N-dp.dtb` as the device tree for all features here. It is `Nt545N.dtb` with the sound card, the speakers and the USB-C ports. `out/Nt545N-usbc.dtb` is the same without monitors, and `out/Nt545N-snd.dtb` has no USB-C part.
+Use `out/Nt545N-dp.dtb` as the device tree for all features here. It is `Nt545N.dtb` with the sound card, the speakers, the USB-C ports and monitors with sound. `out/Nt545N-usbc.dtb` is the same without monitors, and `out/Nt545N-snd.dtb` has no USB-C part.
 
 The commands below run on the laptop in a copy of this repository. Reboot after installing. The Bluetooth, video, microSD and USB-C device tree additions stay until the next reboot, and reloading the sound modules in a running system can break the sound card.
 
 | Feature | Sources | Modules |
 | --- | --- | --- |
 | Bluetooth | [bluetooth](../bluetooth) | `nt545bt`, `hci_uart`, `btqca`, `bluetooth` and helpers |
-| Speakers | [speaker](../speaker) | `nt545audio`, `snd-soc-wcd934x`, `snd-soc-wsa881x`, `soundwire-qcom`, `gpio-wcd934x` |
+| Speakers and monitor sound | [speaker](../speaker), [monitor-sound](../monitor-sound) | `nt545audio`, `snd-soc-wcd934x`, `snd-soc-wsa881x`, `soundwire-qcom`, `gpio-wcd934x`, `q6afe` |
 | Video decoding | [video](../video) | `nt545venus`, `venus-core`, `venus-dec`, `videocc-sm8150` and helpers |
 | Backlight | [backlight](../backlight) | `nt545bl` |
 | Real-time clock | [rtc](../rtc) | `nt545rtc` |
@@ -61,6 +61,33 @@ Linux has no speaker protection on this laptop. Too much level can damage the sp
 | [soundwire-qcom-restart](../speaker/soundwire-qcom-restart.patch) | Restarts the SoundWire bus fully after the amplifiers were powered down, and uses the last port. |
 | [speaker-feedback](../speaker/speaker-feedback.patch) | Reads the fixed port map of the amplifiers, limits their gain control and adds their voltage and current feedback for measurements. |
 | [card-speaker-power](../speaker/card-speaker-power.patch) | Switches GPIO 163 and 165 with the speakers and sets the volume limits. |
+| [wsa881x-retry](../speaker/wsa881x-retry.patch) | Powers an amplifier up a second time if it does not answer. Without it the desktop had no speakers in two of twelve boots, both with the first use more than nine minutes after boot. Since then the case has not come up again, so the retry itself is unproven. |
+
+## Monitor sound
+
+A monitor on a USB-C port plays sound through the audio DSP. The speaker modules from `extras.sh` already contain the driver part.
+
+1. Install all speaker modules together, including the new `q6afe`, and `Nt545N-dp.dtb` from the same build. Do not combine this device tree with older sound modules, or the other way round.
+2. Install the current [HiFi.conf](../audio/ucm/HiFi.conf) as described in the [audio notes](AUDIO.md#playback-check) and reboot.
+3. Choose "NT545 Monitor on port A" or "port B" as the output, for example in `pavucontrol`. The speakers stay the default until you do. Turn the monitor's volume down first, because its output starts at a high level.
+
+Before you install a mixer program on Arch Linux, update the whole system. `pavucontrol` does not start with an older glib2.
+
+| Patch | Purpose |
+| --- | --- |
+| [q6afe-displayport](../monitor-sound/q6afe-displayport.patch) | Lets the DSP's DisplayPort output serve both USB-C ports, and keeps it off while no monitor runs. |
+| [card-displayport](../monitor-sound/card-displayport.patch) | Starts the display's sound before the DSP, and restarts a stream when the monitor is back. |
+
+`build/linux-extras` from an older build needs these patches once. Or move the directory aside, and `extras.sh` makes a new one.
+
+```sh
+patch -d build/linux-extras -p1 <speaker/wsa881x-retry.patch
+patch -d build/linux-extras -p1 <monitor-sound/q6afe-displayport.patch
+bash build.sh dtb
+bash extras.sh
+```
+
+Tested at 48 kHz stereo with one monitor on an HDMI dock, on each port. [Audio notes](AUDIO.md#monitor-sound) explain how it works.
 
 ## Video decoding
 
@@ -142,7 +169,16 @@ After a reboot, `cat /sys/bus/platform/devices/*nt545-usb-c/ports` shows both po
 
 Tested with one USB 3 card reader: 5 Gbps on both ports in both directions, 69 MB/s, plugged in at boot and while running, and on each port while the other one charged at 12 V. Drives that need a lot of power and suspend are not tested.
 
-Monitors were tested with one dock that has HDMI, a USB 3 hub and a network adapter: 3840x2160 at 30 Hz on both ports, plugged in before and after boot, and while the other port charged. 2560x1440 at 60 Hz should fit into two lanes but was not tried. Sound over the cable and other adapters are not tested.
+Monitors were tested with one dock that has HDMI, a USB 3 hub and a network adapter: 3840x2160 at 30 Hz on both ports, plugged in before and after boot, and while the other port charged. 2560x1440 at 60 Hz should fit into two lanes but was not tried. Other adapters are not tested. For sound see [Monitor sound](#monitor-sound).
+
+XFCE keeps an unplugged monitor switched on. With a 4K monitor there is then no room for the same one on the other port, and it stays dark after you move the dock. This helper switches the old output off and the new one on, to the right of the laptop's screen. It does not touch monitors that you switched off in the settings, and it does not run on the login screen.
+
+```sh
+sudo install -Dm755 usbc/nt545-monitor-switch /usr/local/bin/nt545-monitor-switch
+sudo install -Dm644 usbc/nt545-monitor-switch.desktop /etc/xdg/autostart/nt545-monitor-switch.desktop
+```
+
+It needs `xrandr` and starts at the next login.
 
 The first version of the monitor support (`d73e2b2`) had two faults. Both are fixed, but the fixes are not in `nt545usbc`:
 

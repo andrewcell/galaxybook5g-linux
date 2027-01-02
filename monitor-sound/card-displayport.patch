@@ -1,0 +1,166 @@
+--- a/board.c
++++ b/board.c
+@@ -38,8 +38,17 @@
+ #define SLIM_MAX_RX_PORTS 13
+ #define WCD934X_DEFAULT_MCLK_RATE	9600000
+ 
++/* One per DisplayPort output: restarts its sound when the monitor is back. */
++struct nt545_dp_sound {
++	struct snd_soc_pcm_runtime *rtd;
++	struct notifier_block nb;
++	struct work_struct restart;
++};
++
+ struct sdm845_snd_data {
+ 	struct snd_soc_jack jack;
++	struct snd_soc_jack dp_jack[2];
++	struct nt545_dp_sound dp[2];
+ 	bool jack_setup;
+ 	bool slim_port_setup;
+ 	bool stream_prepared[AFE_PORT_MAX];
+@@ -123,6 +132,61 @@
+ 	return 0;
+ }
+ 
++/* In q6afe: a DSP port without a running monitor has no clock and must not start. */
++void q6afe_dp_set_sink(int controller, bool on);
++
++/* DisplayPort controllers 0 and 1 belong to USB-C port A and B. */
++static int nt545_dp_controller(struct snd_soc_dai *cpu_dai)
++{
++	switch (cpu_dai->id) {
++	case DISPLAY_PORT_RX:
++		return 0;
++	case HDMI_RX:
++		return 1;
++	default:
++		return -1;
++	}
++}
++
++/*
++ * Without a monitor the DSP port has no clock and its stream stands still, but
++ * nobody tells the application. Once the monitor is back, report an underrun:
++ * the application prepares the stream again, and that starts display and DSP
++ * in the right order.
++ */
++static void nt545_dp_restart(struct work_struct *work)
++{
++	struct nt545_dp_sound *dp = container_of(work, struct nt545_dp_sound, restart);
++	struct snd_pcm_substream *substream;
++	struct snd_soc_dpcm *dpcm;
++
++	snd_soc_dpcm_mutex_lock(dp->rtd);
++	for_each_dpcm_fe(dp->rtd, SNDRV_PCM_STREAM_PLAYBACK, dpcm) {
++		substream = snd_soc_dpcm_get_substream(dpcm->fe, SNDRV_PCM_STREAM_PLAYBACK);
++		if (substream)
++			snd_pcm_stop_xrun(substream);
++	}
++	snd_soc_dpcm_mutex_unlock(dp->rtd);
++}
++
++static int nt545_dp_jack_event(struct notifier_block *nb, unsigned long status, void *jack)
++{
++	struct nt545_dp_sound *dp = container_of(nb, struct nt545_dp_sound, nb);
++
++	/* Not from here: the display driver calls this with its locks held. */
++	if (status & SND_JACK_AVOUT)
++		schedule_work(&dp->restart);
++	return NOTIFY_OK;
++}
++
++static void nt545_dp_stop_work(void *p)
++{
++	struct sdm845_snd_data *data = p;
++
++	for (int i = 0; i < ARRAY_SIZE(data->dp); i++)
++		disable_work_sync(&data->dp[i].restart);
++}
++
+ static struct snd_soc_jack_pin sdm845_jack_pins[] = {
+ 	{
+ 		.pin = "Headphone Jack",
+@@ -292,6 +356,9 @@
+ 	case QUATERNARY_MI2S_RX:
+ 	case SECONDARY_MI2S_RX:
+ 		break;
++	case DISPLAY_PORT_RX:
++	case HDMI_RX:
++		break;
+ 	default:
+ 		pr_err("%s: invalid dai id 0x%x\n", __func__, cpu_dai->id);
+ 		break;
+@@ -328,6 +395,17 @@
+ 					    140, 141, 142, 143};
+ 	int rval, i;
+ 
++	i = link->no_pcm ? nt545_dp_controller(cpu_dai) : -1;
++	if (i >= 0) {
++		rval = qcom_snd_dp_jack_setup(rtd, &pdata->dp_jack[i], i);
++		if (rval)
++			return rval;
++
++		pdata->dp[i].rtd = rtd;
++		pdata->dp[i].nb.notifier_call = nt545_dp_jack_event;
++		snd_soc_jack_notifier_register(&pdata->dp_jack[i], &pdata->dp[i].nb);
++		return 0;
++	}
+ 
+ 	if (!pdata->jack_setup) {
+ 		rval = snd_soc_card_jack_new_pins(card, "Headset Jack",
+@@ -514,6 +592,9 @@
+ 	case SLIMBUS_0_RX...SLIMBUS_6_TX:
+ 		break;
+ 
++	case DISPLAY_PORT_RX:
++	case HDMI_RX:
++		break;
+ 	default:
+ 		pr_err("%s: invalid dai id 0x%x\n", __func__, cpu_dai->id);
+ 		break;
+@@ -570,6 +651,9 @@
+ 	case SLIMBUS_0_RX...SLIMBUS_6_TX:
+ 		break;
+ 
++	case DISPLAY_PORT_RX:
++	case HDMI_RX:
++		break;
+ 	default:
+ 		pr_err("%s: invalid dai id 0x%x\n", __func__, cpu_dai->id);
+ 		break;
+@@ -583,6 +667,19 @@
+ 	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
+ 	struct sdm845_snd_data *data = snd_soc_card_get_drvdata(rtd->card);
+ 	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
++	struct snd_soc_dai *codec_dai = snd_soc_rtd_to_codec(rtd, 0);
++	int ret, dp = nt545_dp_controller(cpu_dai);
++
++	if (dp >= 0) {
++		/*
++		 * The DSP refuses to start its port until the display sends
++		 * audio packets, and ASoC prepares the CPU side first.
++		 */
++		q6afe_dp_set_sink(dp, data->dp_jack[dp].status & SND_JACK_AVOUT);
++		ret = codec_dai->driver->ops->prepare(substream, codec_dai);
++		if (ret)
++			return ret;
++	}
+ 
+ 	return qcom_snd_sdw_prepare(substream, &data->stream_prepared[cpu_dai->id]);
+ }
+@@ -688,7 +785,14 @@
+ 	snd_soc_card_set_drvdata(card, data);
+ 
+ 	sdm845_add_ops(card);
+-	return devm_snd_soc_register_card(dev, card);
++	for (int i = 0; i < ARRAY_SIZE(data->dp); i++)
++		INIT_WORK(&data->dp[i].restart, nt545_dp_restart);
++
++	ret = devm_snd_soc_register_card(dev, card);
++	if (ret)
++		return ret;
++
++	return devm_add_action_or_reset(dev, nt545_dp_stop_work, data);
+ }
+ 
+ static const struct of_device_id sdm845_snd_device_id[]  = {

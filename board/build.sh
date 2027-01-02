@@ -63,4 +63,33 @@ done
 # asserted (26, GCC_USB3_PHY_PRIM_SP1_BCR). dwc3-qcom releases all resets listed here.
 fdtput -t u Nt545N-dp.dtb /soc@0/usb@a8f8800 resets 44 39 44 26
 echo '2bcbd41791d9196e30c68f5f39b44e1be374cc3b1933e31926f24fa333375a45  Nt545N-dp.dtb' | sha256sum -c
+# Sound for both monitors: a link to the DSP and a stream of its own for each.
+# fdtput adds nodes at the front, and the order matters: q6asm numbers its
+# streams by it, and the card needs the MultiMedia links before all others.
+f=Nt545N-dp.dtb
+c=/soc@0/display-subsystem@ae00000/displayport-controller
+fdtput -tx $f $c@ae90000 phandle a8
+fdtput -tx $f $c@ae98000 phandle a9
+d=/soc@0/remoteproc@17300000/glink-edge/apr/service@7/dais
+fdtput -r $f $d/dai@0 $d/dai@1
+for i in 3 2 0 1; do
+  fdtput -c $f $d/dai@$i
+  fdtput -t u $f $d/dai@$i reg $i
+done
+for i in 2 3; do fdtput -t u $f $d/dai@$i direction 2; done
+link() { # node, name, DSP side, display
+  fdtput -cp $f /sound/$1/cpu
+  fdtput -t s $f /sound/$1 link-name "$2"
+  fdtput -tx $f /sound/$1/cpu sound-dai $3
+  [[ -n ${4:-} ]] || return 0
+  fdtput -c $f /sound/$1/platform
+  fdtput -tx $f /sound/$1/platform sound-dai a1
+  fdtput -c $f /sound/$1/codec
+  fdtput -tx $f /sound/$1/codec sound-dai $4
+}
+fdtput -r $f /sound/mm1-dai-link /sound/mm2-dai-link
+link dp1-dai-link 'DisplayPort B Playback' '9f 1' a9
+link dp0-dai-link 'DisplayPort A Playback' '9f 68' a8
+for i in 4 3 2 1; do link mm$i-dai-link MultiMedia$i "a0 $((i - 1))"; done
+echo '8c641dc3158aab1212e76b747642cf2d719b6c6f4eed78221a6e51983c504cb6  Nt545N-dp.dtb' | sha256sum -c
 cp Nt545N.dtb Nt545NA.dtb Nt545N-snd.dtb Nt545N-usbc.dtb Nt545N-dp.dtb ../../out/

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the modules for Bluetooth, speakers, video decoding, backlight, RTC,
+# Builds the modules for Bluetooth, speakers, monitor sound, video decoding, backlight, RTC,
 # microSD, USB-C and battery charging.
 # They load into the kernel made by build.sh, which stays unchanged: this works
 # in build/linux-extras, a copy with more options and patches. Run build.sh first.
@@ -15,7 +15,8 @@ j=-j${JOBS:-$(nproc)}
 if [[ ! -e $k ]]; then
   rm -rf "$k.new"
   cp -a --reflink=auto "$n" "$k.new"
-  for f in speaker/soundwire-qcom-restart.patch speaker/speaker-feedback.patch video/venus-nt545.patch; do
+  for f in speaker/soundwire-qcom-restart.patch speaker/speaker-feedback.patch \
+    speaker/wsa881x-retry.patch monitor-sound/q6afe-displayport.patch video/venus-nt545.patch; do
     patch -d "$k.new" -p1 --fuzz=0 <"$f"
   done
   mv "$k.new" "$k"
@@ -32,7 +33,7 @@ bluetooth=(crypto/{ecc,kpp,ecdh_generic}.ko net/bluetooth/bluetooth.ko net/bluet
   net/bluetooth/bnep/bnep.ko net/bluetooth/hidp/hidp.ko drivers/bluetooth/{btqca,hci_uart}.ko
   drivers/power/sequencing/pwrseq-qcom-wcn.ko drivers/hid/uhid.ko drivers/input/misc/uinput.ko)
 speaker=(drivers/soundwire/soundwire-qcom.ko drivers/gpio/gpio-wcd934x.ko
-  sound/soc/codecs/snd-soc-{wcd934x,wsa881x}.ko)
+  sound/soc/codecs/snd-soc-{wcd934x,wsa881x}.ko sound/soc/qcom/qdsp6/q6afe.ko)
 video=(drivers/clk/qcom/videocc-sm8150.ko drivers/media/mc/mc.ko $v/{videodev,v4l2-mem2mem}.ko
   $b/videobuf2-{common,memops,v4l2,dma-contig}.ko $q/venus-{core,dec}.ko)
 make -C "$k" "$j" prepare modules_prepare
@@ -60,6 +61,7 @@ rm -rf build/extras/speaker
 mkdir -p build/extras/speaker
 cp build/naudio/{board,common,sdw}.c build/naudio/Makefile build/extras/speaker/
 patch -d build/extras/speaker -p1 --fuzz=0 <speaker/card-speaker-power.patch
+patch -d build/extras/speaker -p1 --fuzz=0 <monitor-sound/card-displayport.patch
 make -C "$k" M="$root/build/extras/speaker" modules
 
 r=$(cat "$n/include/config/kernel.release")

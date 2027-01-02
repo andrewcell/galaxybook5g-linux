@@ -1,0 +1,23 @@
+#!/bin/bash
+# Xfce leaves an unplugged monitor switched on. Two 4K screens do not fit next to
+# the built-in one, so a monitor moved to the other USB-C port stays dark.
+# Switch the unplugged one off, then the new one on. Monitors that are merely
+# switched off in the settings are left alone.
+fix() {
+    local x stale new o
+    x=$(xrandr) || return
+    # unplugged, but still with a place on the desktop
+    stale=$(awk '$2=="disconnected" && /[0-9]+x[0-9]+\+[0-9]+\+[0-9]+/ {print $1}' <<<"$x")
+    [ -n "$stale" ] || return 0
+    new=$(awk '$2=="connected" && !/[0-9]+x[0-9]+\+[0-9]+\+[0-9]+/ {print $1}' <<<"$x")
+    for o in $stale; do echo "switch off $o"; xrandr --output "$o" --off; done
+    for o in $new; do echo "switch on $o"; xrandr --output "$o" --auto --right-of eDP-1; done
+}
+[ "$1" = once ] && { fix; exit; }
+fix
+stdbuf -oL udevadm monitor --udev --subsystem-match=drm | while read -r l; do
+    [[ $l == UDEV*change* ]] || continue
+    # let the desktop try first, and take a burst of events as one
+    while read -r -t 2 l; do :; done
+    fix
+done
