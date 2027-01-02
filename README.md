@@ -60,7 +60,7 @@ The driver column includes kernel drivers and relevant user-space tools. Candida
 
 | Feature | Status | Driver or software | Test result or limitation |
 | --- | --- | --- | --- |
-| Wi-Fi | 🟠 Partial | `ath11k_pci`, `ath11k` | The QCA639x on PCIe 0 scanned for networks. Connectivity and throughput were not verified in this test. |
+| Wi-Fi | 🟢 Working | `ath11k_pci`, `ath11k` | The QCA6390 connected to a 5 GHz Wi-Fi 6 network with NetworkManager. In the local network it received at 530 to 720 Mbit/s and sent at 710 to 910 Mbit/s, also during a Bluetooth scan, and lost none of 250 pings. It reconnects by itself after a reboot and after being switched off and on. 2.4 GHz, range, long use and suspend are untested. |
 | Bluetooth | 🟠 Partial | `hci_uart` with `btqca` for the QCA6390, [nt545bt](bluetooth/nt545bt.c) to enable the chip, BlueZ | The controller starts at boot with its factory address. A Bluetooth LE mouse and a classic Bluetooth headset were paired and work. Wi-Fi scanning still works alongside it. Reconnecting after a reboot, the headset microphone and suspend are not yet verified. |
 | LTE / 5G modem | 🟠 Partial | `mhi_pci_generic`, `mhi_wwan_ctrl` | The X55 appeared on PCIe 3. MBIM commands timed out and no data session was established. |
 | Headphones | 🟢 Working | [nt545audio](audio/machine.sh), `snd_soc_wcd934x`, [UCM](audio/ucm/HiFi.conf) | Audible 3.5 mm playback confirmed at 48 kHz with the clock patch. |
