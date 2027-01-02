@@ -59,5 +59,8 @@ for a in ae90000 ae98000; do
   fdtput -t s Nt545N-dp.dtb $n status okay
   fdtput -t i Nt545N-dp.dtb $n/ports/port@1/endpoint data-lanes 0 1
 done
-echo '8463e693ea8126a9b69c68f3ad01c4887b27e1001a0bff97ac326eedf0bcd685  Nt545N-dp.dtb' | sha256sum -c
+# With a charger on port B at boot, the firmware leaves a reset of its USB 3 PHY
+# asserted (26, GCC_USB3_PHY_PRIM_SP1_BCR). dwc3-qcom releases all resets listed here.
+fdtput -t u Nt545N-dp.dtb /soc@0/usb@a8f8800 resets 44 39 44 26
+echo '2bcbd41791d9196e30c68f5f39b44e1be374cc3b1933e31926f24fa333375a45  Nt545N-dp.dtb' | sha256sum -c
 cp Nt545N.dtb Nt545NA.dtb Nt545N-snd.dtb Nt545N-usbc.dtb Nt545N-dp.dtb ../../out/

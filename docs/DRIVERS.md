@@ -144,7 +144,19 @@ Tested with one USB 3 card reader: 5 Gbps on both ports in both directions, 69 M
 
 Monitors were tested with one dock that has HDMI, a USB 3 hub and a network adapter: 3840x2160 at 30 Hz on both ports, plugged in before and after boot, and while the other port charged. 2560x1440 at 60 Hz should fit into two lanes but was not tried. Sound over the cable and other adapters are not tested.
 
-Known problem: if a charger is on port B while the laptop boots, the PHY of that port does not start and USB stays off there until the next boot. Charging works. Use port A for the charger when you boot.
+The first version of the monitor support (`d73e2b2`) had two faults. Both are fixed, but the fixes are not in `nt545usbc`:
+
+- The laptop could hang when the desktop ended, for example on shutdown, after a monitor had been unplugged. The console switched the missing monitor on again, and `msm` then read registers without their clock. [msm-dp-failed-link.patch](../patches/msm-dp-failed-link.patch) is needed for monitors.
+- With a charger on port B at boot, USB stayed off on that port. The new `Nt545N-dp.dtb` releases the reset that the firmware leaves asserted. `Nt545N-usbc.dtb` and older trees still have the fault.
+
+A new build contains both. In an existing build tree, apply the patch first, because `build.sh` patches only a new tree:
+
+```sh
+patch -d build/linux-N -p1 <patches/msm-dp-failed-link.patch
+bash build.sh
+```
+
+Then install the new `msm.ko` from `out/lib/modules` and `out/Nt545N-dp.dtb`, and reboot. Do not unplug a monitor before that reboot.
 
 ## Lid
 

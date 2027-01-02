@@ -1,0 +1,17 @@
+--- a/drivers/gpu/drm/msm/dp/dp_ctrl.c
++++ b/drivers/gpu/drm/msm/dp/dp_ctrl.c
+@@ -2693,6 +2693,14 @@
+ 	ctrl = container_of(msm_dp_ctrl, struct msm_dp_ctrl_private, msm_dp_ctrl);
+ 	phy = ctrl->phy;
+ 
++	/*
++	 * If the link never came up, for example because the monitor is gone,
++	 * msm_dp_ctrl_on_link() has switched everything off already. Without
++	 * the link clocks, access to the registers is a synchronous abort.
++	 */
++	if (!ctrl->link_clks_on)
++		return;
++
+ 	msm_dp_ctrl_mainlink_disable(ctrl);
+ 
+ 	msm_dp_ctrl_reset(&ctrl->msm_dp_ctrl, panel);
