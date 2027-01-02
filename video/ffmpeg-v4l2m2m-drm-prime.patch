@@ -1,0 +1,680 @@
+--- a/configure
++++ b/configure
+@@ -3623,7 +3623,7 @@ h264_rkmpp_encoder_deps="rkmpp"
+ h264_vaapi_encoder_select="atsc_a53 cbs_h264 vaapi_encode"
+ h264_vulkan_encoder_select="atsc_a53 cbs_h264 vulkan_encode"
+ h264_v4l2m2m_decoder_deps="v4l2_m2m h264_v4l2_m2m"
+-h264_v4l2m2m_decoder_select="h264_mp4toannexb_bsf"
++h264_v4l2m2m_decoder_select="cbs_h264 h264_mp4toannexb_bsf"
+ h264_v4l2m2m_encoder_deps="v4l2_m2m h264_v4l2_m2m"
+ hevc_amf_encoder_deps="amf"
+ hevc_amf_decoder_deps="amf"
+@@ -3649,7 +3649,7 @@ hevc_vaapi_encoder_deps="VAEncPictureParameterBufferHEVC"
+ hevc_vaapi_encoder_select="atsc_a53 cbs_h265 vaapi_encode"
+ hevc_vulkan_encoder_select="atsc_a53 cbs_h265 vulkan_encode"
+ hevc_v4l2m2m_decoder_deps="v4l2_m2m hevc_v4l2_m2m"
+-hevc_v4l2m2m_decoder_select="hevc_mp4toannexb_bsf"
++hevc_v4l2m2m_decoder_select="cbs_h265 hevc_mp4toannexb_bsf"
+ hevc_v4l2m2m_encoder_deps="v4l2_m2m hevc_v4l2_m2m"
+ mjpeg_cuvid_decoder_deps="cuvid"
+ mjpeg_qsv_decoder_select="qsvdec"
+@@ -3700,6 +3700,7 @@ vp9_vaapi_encoder_select="vaapi_encode"
+ vp9_qsv_encoder_deps="libmfx MFX_CODEC_VP9"
+ vp9_qsv_encoder_select="qsvenc"
+ vp9_v4l2m2m_decoder_deps="v4l2_m2m vp9_v4l2_m2m"
++vp9_v4l2m2m_decoder_select="cbs_vp9"
+ amf_capture_filter_deps="amf"
+ vvc_qsv_decoder_select="vvc_mp4toannexb_bsf qsvdec"
+ 
+--- a/libavcodec/v4l2_buffers.c
++++ b/libavcodec/v4l2_buffers.c
+@@ -59,7 +59,10 @@ static inline AVRational v4l2_get_timebase(V4L2Buffer *avbuf)
+ 
+     if (s->avctx->pkt_timebase.num)
+         return s->avctx->pkt_timebase;
+-    return s->avctx->time_base;
++    if (s->avctx->time_base.num)
++        return s->avctx->time_base;
++    /* Neither is set by some applications. Hand the timestamps through then. */
++    return v4l2_timebase;
+ }
+ 
+ static inline void v4l2_set_pts(V4L2Buffer *out, int64_t pts)
+@@ -86,6 +89,21 @@ static inline int64_t v4l2_get_pts(V4L2Buffer *avbuf)
+     return av_rescale_q(v4l2_pts, v4l2_timebase, v4l2_get_timebase(avbuf));
+ }
+ 
++static int64_t v4l2_get_duration(V4L2Buffer *avbuf)
++{
++    V4L2m2mContext *s = buf_to_m2mctx(avbuf);
++
++    /* the newest first, timestamps can come again after a seek */
++    for (unsigned int i = 1; i <= FFMIN(s->nb_durations, FF_ARRAY_ELEMS(s->durations)); i++) {
++        unsigned int n = (s->nb_durations - i) % FF_ARRAY_ELEMS(s->durations);
++        if (s->durations[n].timestamp.tv_sec  == avbuf->buf.timestamp.tv_sec &&
++            s->durations[n].timestamp.tv_usec == avbuf->buf.timestamp.tv_usec)
++            return s->durations[n].duration;
++    }
++
++    return 0;
++}
++
+ static enum AVColorPrimaries v4l2_get_color_primaries(V4L2Buffer *buf)
+ {
+     enum v4l2_ycbcr_encoding ycbcr;
+@@ -319,6 +337,113 @@ static int v4l2_bufref_to_buf(V4L2Buffer *out, int plane, const uint8_t* data, i
+     return 0;
+ }
+ 
++/* V4L2 and DRM do not share their format codes, DRM headers are optional. */
++#define DRM_NV12   MKTAG('N', 'V', '1', '2')
++#define DRM_NV21   MKTAG('N', 'V', '2', '1')
++#define DRM_YUV420 MKTAG('Y', 'U', '1', '2')
++#define DRM_LINEAR 0
++
++void ff_v4l2_buffer_close_drm(V4L2Buffer *avbuf)
++{
++    AVDRMFrameDescriptor *desc = &avbuf->drm_frame;
++
++    for (int i = 0; i < desc->nb_objects; i++)
++        close(desc->objects[i].fd);
++    desc->nb_objects = desc->nb_layers = 0;
++}
++
++static int v4l2_buffer_export_drm(V4L2Buffer *avbuf)
++{
++    AVDRMFrameDescriptor *desc  = &avbuf->drm_frame;
++    AVDRMLayerDescriptor *layer = &desc->layers[0];
++    const struct v4l2_format *fmt = &avbuf->context->format;
++    int height = V4L2_TYPE_IS_MULTIPLANAR(fmt->type) ?
++                 fmt->fmt.pix_mp.height : fmt->fmt.pix.height;
++    int pitch = avbuf->plane_info[0].bytesperline;
++    int planes, chroma_pitch;
++
++    switch (avbuf->context->av_pix_fmt) {
++    case AV_PIX_FMT_NV12:
++        layer->format = DRM_NV12;
++        break;
++    case AV_PIX_FMT_NV21:
++        layer->format = DRM_NV21;
++        break;
++    case AV_PIX_FMT_YUV420P:
++        layer->format = DRM_YUV420;
++        break;
++    default:
++        av_log(logger(avbuf), AV_LOG_ERROR, "no DRM format for %s\n",
++               av_get_pix_fmt_name(avbuf->context->av_pix_fmt));
++        return AVERROR(ENOSYS);
++    }
++    planes       = av_pix_fmt_count_planes(avbuf->context->av_pix_fmt);
++    chroma_pitch = planes == 3 ? pitch >> 1 : pitch;
++    if (avbuf->num_planes != 1 && avbuf->num_planes != planes)
++        return AVERROR(ENOSYS);
++
++    for (int i = 0; i < avbuf->num_planes; i++) {
++        struct v4l2_exportbuffer exp = {
++            .type  = avbuf->buf.type,
++            .index = avbuf->buf.index,
++            .plane = i,
++            .flags = O_RDONLY,
++        };
++
++        if (ioctl(buf_to_m2mctx(avbuf)->fd, VIDIOC_EXPBUF, &exp) < 0) {
++            int ret = AVERROR(errno);
++            av_log(logger(avbuf), AV_LOG_ERROR, "VIDIOC_EXPBUF: %s\n", av_err2str(ret));
++            ff_v4l2_buffer_close_drm(avbuf);
++            return ret;
++        }
++        fcntl(exp.fd, F_SETFD, FD_CLOEXEC);
++        desc->objects[i].fd              = exp.fd;
++        desc->objects[i].size            = avbuf->plane_info[i].length;
++        desc->objects[i].format_modifier = DRM_LINEAR;
++        desc->nb_objects                 = i + 1;
++    }
++
++    for (int i = 0; i < planes; i++) {
++        AVDRMPlaneDescriptor *plane = &layer->planes[i];
++
++        if (avbuf->num_planes > 1) {
++            plane->object_index = i;
++            plane->offset       = 0;
++            plane->pitch        = avbuf->plane_info[i].bytesperline;
++        } else {
++            plane->object_index = 0;
++            plane->pitch        = i ? chroma_pitch : pitch;
++            plane->offset       = i == 0 ? 0 : pitch * height +
++                                  (i - 1) * chroma_pitch * (height >> 1);
++        }
++    }
++    layer->nb_planes = planes;
++    desc->nb_layers  = 1;
++
++    return 0;
++}
++
++static int v4l2_buffer_buf_to_drmframe(AVFrame *frame, V4L2Buffer *avbuf)
++{
++    int ret;
++
++    frame->buf[0] = av_buffer_create((uint8_t *)&avbuf->drm_frame, sizeof(avbuf->drm_frame),
++                                     v4l2_free_buffer, avbuf, AV_BUFFER_FLAG_READONLY);
++    if (!frame->buf[0])
++        return AVERROR(ENOMEM);
++
++    ret = v4l2_buf_increase_ref(avbuf);
++    if (ret) {
++        av_buffer_unref(&frame->buf[0]);
++        return ret;
++    }
++
++    frame->format  = AV_PIX_FMT_DRM_PRIME;
++    frame->data[0] = (uint8_t *)&avbuf->drm_frame;
++
++    return 0;
++}
++
+ static int v4l2_buffer_buf_to_swframe(AVFrame *frame, V4L2Buffer *avbuf)
+ {
+     int i, ret;
+@@ -445,7 +570,10 @@ int ff_v4l2_buffer_buf_to_avframe(AVFrame *frame, V4L2Buffer *avbuf)
+     av_frame_unref(frame);
+ 
+     /* 1. get references to the actual data */
+-    ret = v4l2_buffer_buf_to_swframe(frame, avbuf);
++    if (buf_to_m2mctx(avbuf)->output_drm)
++        ret = v4l2_buffer_buf_to_drmframe(frame, avbuf);
++    else
++        ret = v4l2_buffer_buf_to_swframe(frame, avbuf);
+     if (ret)
+         return ret;
+ 
+@@ -457,6 +585,7 @@ int ff_v4l2_buffer_buf_to_avframe(AVFrame *frame, V4L2Buffer *avbuf)
+     frame->color_range = v4l2_get_color_range(avbuf);
+     frame->color_trc = v4l2_get_color_trc(avbuf);
+     frame->pts = v4l2_get_pts(avbuf);
++    frame->duration = v4l2_get_duration(avbuf);
+     frame->pkt_dts = AV_NOPTS_VALUE;
+     v4l2_get_interlacing(frame, avbuf);
+ 
+@@ -501,7 +630,8 @@ int ff_v4l2_buffer_buf_to_avpkt(AVPacket *pkt, V4L2Buffer *avbuf)
+ 
+ int ff_v4l2_buffer_avpkt_to_buf(const AVPacket *pkt, V4L2Buffer *out)
+ {
+-    int ret;
++    V4L2m2mContext *s = buf_to_m2mctx(out);
++    int ret, i;
+ 
+     ret = v4l2_bufref_to_buf(out, 0, pkt->data, pkt->size, 0);
+     if (ret)
+@@ -509,6 +639,10 @@ int ff_v4l2_buffer_avpkt_to_buf(const AVPacket *pkt, V4L2Buffer *out)
+ 
+     v4l2_set_pts(out, pkt->pts);
+ 
++    i = s->nb_durations++ % FF_ARRAY_ELEMS(s->durations);
++    s->durations[i].timestamp = out->buf.timestamp;
++    s->durations[i].duration  = pkt->duration;
++
+     if (pkt->flags & AV_PKT_FLAG_KEY)
+         out->flags = V4L2_BUF_FLAG_KEYFRAME;
+ 
+@@ -518,6 +652,7 @@ int ff_v4l2_buffer_avpkt_to_buf(const AVPacket *pkt, V4L2Buffer *out)
+ int ff_v4l2_buffer_initialize(V4L2Buffer* avbuf, int index)
+ {
+     V4L2Context *ctx = avbuf->context;
++    int export = !V4L2_TYPE_IS_OUTPUT(ctx->type) && buf_to_m2mctx(avbuf)->output_drm;
+     int ret, i;
+ 
+     avbuf->buf.memory = V4L2_MEMORY_MMAP;
+@@ -549,6 +684,12 @@ int ff_v4l2_buffer_initialize(V4L2Buffer* avbuf, int index)
+             ctx->format.fmt.pix_mp.plane_fmt[i].bytesperline :
+             ctx->format.fmt.pix.bytesperline;
+ 
++        if (export) {
++            avbuf->plane_info[i].length = V4L2_TYPE_IS_MULTIPLANAR(ctx->type) ?
++                avbuf->buf.m.planes[i].length : avbuf->buf.length;
++            continue;
++        }
++
+         if (V4L2_TYPE_IS_MULTIPLANAR(ctx->type)) {
+             avbuf->plane_info[i].length = avbuf->buf.m.planes[i].length;
+             avbuf->plane_info[i].mm_addr = mmap(NULL, avbuf->buf.m.planes[i].length,
+@@ -565,6 +706,12 @@ int ff_v4l2_buffer_initialize(V4L2Buffer* avbuf, int index)
+             return AVERROR(ENOMEM);
+     }
+ 
++    if (export) {
++        ret = v4l2_buffer_export_drm(avbuf);
++        if (ret < 0)
++            return ret;
++    }
++
+     avbuf->status = V4L2BUF_AVAILABLE;
+ 
+     if (V4L2_TYPE_IS_OUTPUT(ctx->type))
+--- a/libavcodec/v4l2_buffers.h
++++ b/libavcodec/v4l2_buffers.h
+@@ -29,6 +29,7 @@
+ #include <linux/videodev2.h>
+ 
+ #include "libavutil/frame.h"
++#include "libavutil/hwcontext_drm.h"
+ #include "packet.h"
+ 
+ enum V4L2Buffer_status {
+@@ -57,6 +58,10 @@ typedef struct V4L2Buffer {
+         size_t length;
+     } plane_info[VIDEO_MAX_PLANES];
+ 
++    /* describes the exported planes with V4L2m2mContext.output_drm;
++     * the objects own their file descriptors */
++    AVDRMFrameDescriptor drm_frame;
++
+     int num_planes;
+ 
+     /* the v4l2_buffer buf.m.planes pointer uses the planes[] mem */
+@@ -131,4 +136,11 @@ int ff_v4l2_buffer_initialize(V4L2Buffer* avbuf, int index);
+ int ff_v4l2_buffer_enqueue(V4L2Buffer* avbuf);
+ 
+ 
++/**
++ * Closes the file descriptors of the exported planes, if any
++ *
++ * @param[in] avbuf V4L2Buffer that is no longer referenced by any frame
++ */
++void ff_v4l2_buffer_close_drm(V4L2Buffer *avbuf);
++
+ #endif // AVCODEC_V4L2_BUFFERS_H
+--- a/libavcodec/v4l2_context.c
++++ b/libavcodec/v4l2_context.c
+@@ -396,6 +396,27 @@ dequeue:
+             return NULL;
+         }
+ 
++        /* Without a picture, e.g. for a hidden VP9 frame. It is not the end of
++         * the stream, use the buffer again and wait for the next one. */
++        if (!V4L2_TYPE_IS_OUTPUT(ctx->type) && (buf.flags & V4L2_BUF_FLAG_ERROR) &&
++            av_codec_is_decoder(ctx_to_m2mctx(ctx)->avctx->codec)) {
++            int bytesused = V4L2_TYPE_IS_MULTIPLANAR(buf.type) ?
++                            buf.m.planes[0].bytesused : buf.bytesused;
++            if (bytesused == 0
++#ifdef V4L2_BUF_FLAG_LAST
++                && !(buf.flags & V4L2_BUF_FLAG_LAST)
++#endif
++                ) {
++                ret = ff_v4l2_buffer_enqueue(&ctx->buffers[buf.index]);
++                if (ret < 0) {
++                    av_log(logger(ctx), AV_LOG_ERROR, "%s requeue: %s\n", ctx->name, av_err2str(ret));
++                    ctx->buffers[buf.index].status = V4L2BUF_AVAILABLE;
++                    return NULL;
++                }
++                goto start;
++            }
++        }
++
+         if (ctx_to_m2mctx(ctx)->draining && !V4L2_TYPE_IS_OUTPUT(ctx->type)) {
+             int bytesused = V4L2_TYPE_IS_MULTIPLANAR(buf.type) ?
+                             buf.m.planes[0].bytesused : buf.bytesused;
+@@ -459,6 +480,7 @@ static int v4l2_release_buffers(V4L2Context* ctx)
+                 if (munmap(p->mm_addr, p->length) < 0)
+                     av_log(logger(ctx), AV_LOG_ERROR, "%s unmap plane (%s))\n", ctx->name, av_err2str(AVERROR(errno)));
+         }
++        ff_v4l2_buffer_close_drm(buffer);
+     }
+ 
+     return ioctl(ctx_to_m2mctx(ctx)->fd, VIDIOC_REQBUFS, &req);
+@@ -574,6 +596,46 @@ int ff_v4l2_context_set_status(V4L2Context* ctx, uint32_t cmd)
+     return 0;
+ }
+ 
++int ff_v4l2_context_flush_decoder(V4L2Context *ctx, V4L2Context *output)
++{
++    struct pollfd pfd = { .fd = ctx_to_m2mctx(ctx)->fd, .events = POLLPRI };
++    int type = ctx->type;
++    int ret;
++
++    /* an old end of stream must not end the new one */
++    while (poll(&pfd, 1, 0) > 0 && (pfd.revents & POLLPRI))
++        if (v4l2_handle_event(ctx) < 0)
++            return AVERROR(EINVAL);
++
++    ret = ff_v4l2_context_set_status(output, VIDIOC_STREAMOFF);
++    if (ret < 0)
++        return ret;
++    for (int i = 0; output->buffers && i < output->num_buffers; i++)
++        output->buffers[i].status = V4L2BUF_AVAILABLE;
++
++    ctx->done = output->done = 0;
++
++    if (!ctx->streamon)
++        return 0;
++
++    /* ctx->streamon stays set: frames can be released in other threads at any
++     * time, and their buffers have to get back into the queue. */
++    if (ioctl(pfd.fd, VIDIOC_STREAMOFF, &type) < 0)
++        return AVERROR(errno);
++    for (int i = 0; i < ctx->num_buffers; i++) {
++        V4L2Buffer *avbuf = &ctx->buffers[i];
++
++        if (avbuf->status == V4L2BUF_RET_USER)
++            continue;
++        /* EINVAL: released and queued since the queue was stopped */
++        ret = ff_v4l2_buffer_enqueue(avbuf);
++        if (ret < 0 && ret != AVERROR(EINVAL))
++            return ret;
++    }
++
++    return 0;
++}
++
+ int ff_v4l2_context_enqueue_frame(V4L2Context* ctx, const AVFrame* frame)
+ {
+     V4L2m2mContext *s = ctx_to_m2mctx(ctx);
+--- a/libavcodec/v4l2_context.h
++++ b/libavcodec/v4l2_context.h
+@@ -184,4 +184,16 @@ int ff_v4l2_context_enqueue_packet(V4L2Context* ctx, const AVPacket* pkt);
+  */
+ int ff_v4l2_context_enqueue_frame(V4L2Context* ctx, const AVFrame* f);
+ 
++/**
++ * Drops everything that is queued in a decoder, e.g. for a seek
++ *
++ * Frames that the application still holds stay valid. Both queues are left
++ * stopped: output starts with the next packet, capture has to follow it.
++ *
++ * @param[in] ctx The capture context
++ * @param[in] output The output context
++ * @return 0 in case of success, a negative value representing the error otherwise
++ */
++int ff_v4l2_context_flush_decoder(V4L2Context *ctx, V4L2Context *output);
++
+ #endif // AVCODEC_V4L2_CONTEXT_H
+--- a/libavcodec/v4l2_m2m.h
++++ b/libavcodec/v4l2_m2m.h
+@@ -30,6 +30,7 @@
+ #include <linux/videodev2.h>
+ 
+ #include "libavcodec/avcodec.h"
++#include "cbs.h"
+ #include "v4l2_context.h"
+ 
+ #define container_of(ptr, type, member) ({ \
+@@ -56,6 +57,28 @@ typedef struct V4L2m2mContext {
+ 
+     /* null frame/packet received */
+     int draining;
++
++    /* decoder only: return the capture buffers as DMA-BUFs, without a mapping */
++    int output_drm;
++
++    /* decoder only: both queues were stopped by a flush, capture is started
++     * again after the next packet */
++    int flushed;
++
++    /* decoder only: durations of the last packets, found again by the
++     * timestamp that the driver copies from the input to the output */
++    struct {
++        struct timeval timestamp;
++        int64_t duration;
++    } durations[64];
++    unsigned int nb_durations;
++
++    /* decoder only: reads the colour description in the stream, which the
++     * drivers do not report */
++    CodedBitstreamContext *cbc;
++    CodedBitstreamFragment fragment;
++    int color_known;
++
+     AVPacket buf_pkt;
+ 
+     /* Reference to a frame. Only used during encoding */
+--- a/libavcodec/v4l2_m2m_dec.c
++++ b/libavcodec/v4l2_m2m_dec.c
+@@ -22,6 +22,9 @@
+  */
+ 
+ #include <linux/videodev2.h>
++#include "config.h"
++#include "config_components.h"
++
+ #include <poll.h>
+ #include <sys/ioctl.h>
+ #include "libavutil/pixfmt.h"
+@@ -29,7 +32,12 @@
+ #include "libavutil/opt.h"
+ #include "libavutil/time.h"
+ #include "libavcodec/avcodec.h"
++#include "cbs.h"
++#include "cbs_h264.h"
++#include "cbs_h265.h"
++#include "cbs_vp9.h"
+ #include "codec_internal.h"
++#include "hwconfig.h"
+ #include "libavcodec/decode.h"
+ 
+ #include "v4l2_context.h"
+@@ -53,8 +61,15 @@ static int v4l2_try_start(AVCodecContext *avctx)
+         }
+     }
+ 
+-    if (capture->streamon)
++    if (capture->streamon) {
++        if (s->flushed) {
++            ret = ff_v4l2_context_set_status(capture, VIDIOC_STREAMON);
++            if (ret < 0)
++                return ret;
++            s->flushed = 0;
++        }
+         return 0;
++    }
+ 
+     /* 2. get the capture format */
+     capture->format.type = capture->type;
+@@ -65,8 +80,11 @@ static int v4l2_try_start(AVCodecContext *avctx)
+     }
+ 
+     /* 2.1 update the AVCodecContext */
+-    avctx->pix_fmt = ff_v4l2_format_v4l2_to_avfmt(capture->format.fmt.pix_mp.pixelformat, AV_CODEC_ID_RAWVIDEO);
+-    capture->av_pix_fmt = avctx->pix_fmt;
++    capture->av_pix_fmt = ff_v4l2_format_v4l2_to_avfmt(capture->format.fmt.pix_mp.pixelformat, AV_CODEC_ID_RAWVIDEO);
++    if (s->output_drm)
++        avctx->sw_pix_fmt = capture->av_pix_fmt;
++    else
++        avctx->pix_fmt = capture->av_pix_fmt;
+ 
+     /* 3. set the crop parameters */
+     selection.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+@@ -154,6 +172,78 @@ static int v4l2_wait_start(V4L2m2mContext *s, int64_t deadline, short events)
+     return (pfd.revents & (POLLERR | POLLPRI)) == POLLERR ? AVERROR(EIO) : 0;
+ }
+ 
++#if CONFIG_CBS
++static const CodedBitstreamUnitType h264_color_units[] = { H264_NAL_SPS };
++static const CodedBitstreamUnitType hevc_color_units[] = { HEVC_NAL_SPS };
++
++static void v4l2_set_vui_color(AVCodecContext *avctx, int description, int primaries,
++                               int trc, int matrix, int full_range)
++{
++    avctx->color_range = full_range ? AVCOL_RANGE_JPEG : AVCOL_RANGE_MPEG;
++    if (!description)
++        return;
++    avctx->color_primaries = av_color_primaries_name(primaries) ? primaries : AVCOL_PRI_UNSPECIFIED;
++    avctx->color_trc       = av_color_transfer_name(trc)        ? trc       : AVCOL_TRC_UNSPECIFIED;
++    avctx->colorspace      = av_color_space_name(matrix)        ? matrix    : AVCOL_SPC_UNSPECIFIED;
++}
++
++static void v4l2_set_vp9_color(AVCodecContext *avctx, const VP9RawFrameHeader *h)
++{
++    static const enum AVColorSpace colorspaces[8] = {
++        AVCOL_SPC_UNSPECIFIED, AVCOL_SPC_BT470BG,   AVCOL_SPC_BT709,    AVCOL_SPC_SMPTE170M,
++        AVCOL_SPC_SMPTE240M,   AVCOL_SPC_BT2020_NCL, AVCOL_SPC_RESERVED, AVCOL_SPC_RGB,
++    };
++
++    if (h->show_existing_frame || h->frame_type != VP9_KEY_FRAME)
++        return;
++    if (colorspaces[h->color_space & 7] != AVCOL_SPC_UNSPECIFIED)
++        avctx->colorspace = colorspaces[h->color_space & 7];
++    avctx->color_range = h->color_range ? AVCOL_RANGE_JPEG : AVCOL_RANGE_MPEG;
++}
++#endif
++
++/* Applications that do not pass on what the container says expect to get the
++ * colour description of the stream, as from the software decoders. */
++static void v4l2_read_color(AVCodecContext *avctx, const AVPacket *pkt)
++{
++#if CONFIG_CBS
++    V4L2m2mContext *s = ((V4L2m2mPriv*)avctx->priv_data)->context;
++    CodedBitstreamFragment *frag = &s->fragment;
++
++    if (!s->cbc || (s->color_known && !(pkt->flags & AV_PKT_FLAG_KEY)))
++        return;
++
++    if (ff_cbs_read_packet(s->cbc, frag, pkt) >= 0) {
++        for (int i = 0; i < frag->nb_units; i++) {
++            const CodedBitstreamUnit *unit = &frag->units[i];
++
++            if (!unit->content)
++                continue;
++            if (avctx->codec_id == AV_CODEC_ID_VP9) {
++                v4l2_set_vp9_color(avctx, &((const VP9RawFrame *)unit->content)->header);
++            } else if (avctx->codec_id == AV_CODEC_ID_H264 && unit->type == H264_NAL_SPS) {
++                const H264RawSPS *sps = unit->content;
++                const H264RawVUI *vui = &sps->vui;
++                if (sps->vui_parameters_present_flag && vui->video_signal_type_present_flag)
++                    v4l2_set_vui_color(avctx, vui->colour_description_present_flag,
++                                       vui->colour_primaries, vui->transfer_characteristics,
++                                       vui->matrix_coefficients, vui->video_full_range_flag);
++            } else if (avctx->codec_id == AV_CODEC_ID_HEVC && unit->type == HEVC_NAL_SPS) {
++                const H265RawSPS *sps = unit->content;
++                const H265RawVUI *vui = &sps->vui;
++                if (sps->vui_parameters_present_flag && vui->video_signal_type_present_flag)
++                    v4l2_set_vui_color(avctx, vui->colour_description_present_flag,
++                                       vui->colour_primaries, vui->transfer_characteristics,
++                                       vui->matrix_coefficients, vui->video_full_range_flag);
++            } else
++                continue;
++            s->color_known = 1;
++        }
++    }
++    ff_cbs_fragment_reset(frag);
++#endif
++}
++
+ static int v4l2_receive_frame(AVCodecContext *avctx, AVFrame *frame)
+ {
+     V4L2m2mContext *s = ((V4L2m2mPriv*)avctx->priv_data)->context;
+@@ -166,7 +256,10 @@ static int v4l2_receive_frame(AVCodecContext *avctx, AVFrame *frame)
+         ret = ff_decode_get_packet(avctx, &s->buf_pkt);
+         if (ret < 0) {
+             if (ret == AVERROR(EAGAIN))
+-                return ff_v4l2_context_dequeue_frame(capture, frame, 0);
++                return s->flushed ? ret : ff_v4l2_context_dequeue_frame(capture, frame, 0);
++            /* nothing to drain */
++            if (ret == AVERROR_EOF && s->flushed)
++                return ret;
+             else if (ret != AVERROR_EOF)
+                 return ret;
+ 
+@@ -185,7 +278,8 @@ static int v4l2_receive_frame(AVCodecContext *avctx, AVFrame *frame)
+                         return ret;
+                 }
+             }
+-        }
++        } else
++            v4l2_read_color(avctx, &s->buf_pkt);
+     }
+ 
+     if (s->draining)
+@@ -231,6 +325,22 @@ fail:
+     return ret;
+ }
+ 
++static av_cold void v4l2_decode_flush(AVCodecContext *avctx)
++{
++    V4L2m2mContext *s = ((V4L2m2mPriv*)avctx->priv_data)->context;
++    int ret;
++
++    av_packet_unref(&s->buf_pkt);
++    if (!s->output.streamon)
++        return;
++
++    ret = ff_v4l2_context_flush_decoder(&s->capture, &s->output);
++    if (ret < 0)
++        av_log(avctx, AV_LOG_ERROR, "flush: %s\n", av_err2str(ret));
++    s->draining = 0;
++    s->flushed  = s->capture.streamon;
++}
++
+ static av_cold int v4l2_decode_init(AVCodecContext *avctx)
+ {
+     V4L2Context *capture, *output;
+@@ -258,6 +368,29 @@ static av_cold int v4l2_decode_init(AVCodecContext *avctx)
+     capture->av_codec_id = AV_CODEC_ID_RAWVIDEO;
+     capture->av_pix_fmt = avctx->pix_fmt;
+ 
++    /* The actual software format is known later, NV12 stands for any.
++     * DRM_PRIME is only used when the application asks for it. */
++    ret = ff_get_format(avctx, (const enum AVPixelFormat[]) {
++        AV_PIX_FMT_DRM_PRIME, AV_PIX_FMT_NV12, AV_PIX_FMT_NONE });
++    if (ret == AV_PIX_FMT_DRM_PRIME) {
++        avctx->pix_fmt = ret;
++        s->output_drm  = 1;
++    }
++
++#if CONFIG_CBS
++    if (avctx->codec_id == AV_CODEC_ID_H264 || avctx->codec_id == AV_CODEC_ID_HEVC ||
++        avctx->codec_id == AV_CODEC_ID_VP9) {
++        ret = ff_cbs_init(&s->cbc, avctx->codec_id, avctx);
++        if (ret < 0)
++            return ret;
++        if (avctx->codec_id != AV_CODEC_ID_VP9) {
++            s->cbc->decompose_unit_types    = avctx->codec_id == AV_CODEC_ID_H264 ?
++                                              h264_color_units : hevc_color_units;
++            s->cbc->nb_decompose_unit_types = 1;
++        }
++    }
++#endif
++
+     s->avctx = avctx;
+     ret = ff_v4l2_m2m_codec_init(priv);
+     if (ret) {
+@@ -270,6 +403,14 @@ static av_cold int v4l2_decode_init(AVCodecContext *avctx)
+ 
+ static av_cold int v4l2_decode_close(AVCodecContext *avctx)
+ {
++#if CONFIG_CBS
++    V4L2m2mContext *s = ((V4L2m2mPriv*)avctx->priv_data)->context;
++
++    if (s) {
++        ff_cbs_fragment_free(&s->fragment);
++        ff_cbs_close(&s->cbc);
++    }
++#endif
+     return ff_v4l2_m2m_codec_end(avctx->priv_data);
+ }
+ 
+@@ -283,6 +424,11 @@ static const AVOption options[] = {
+     { NULL},
+ };
+ 
++static const AVCodecHWConfigInternal *const v4l2_m2m_hw_configs[] = {
++    HW_CONFIG_INTERNAL(DRM_PRIME),
++    NULL
++};
++
+ #define M2MDEC_CLASS(NAME) \
+     static const AVClass v4l2_m2m_ ## NAME ## _dec_class = { \
+         .class_name = #NAME "_v4l2m2m_decoder", \
+@@ -303,11 +449,13 @@ static const AVOption options[] = {
+         .init           = v4l2_decode_init, \
+         FF_CODEC_RECEIVE_FRAME_CB(v4l2_receive_frame), \
+         .close          = v4l2_decode_close, \
++        .flush          = v4l2_decode_flush, \
+         .bsfs           = bsf_name, \
+         .p.capabilities = AV_CODEC_CAP_HARDWARE | AV_CODEC_CAP_DELAY | AV_CODEC_CAP_AVOID_PROBING, \
+         .caps_internal  = FF_CODEC_CAP_NOT_INIT_THREADSAFE | \
+                           FF_CODEC_CAP_INIT_CLEANUP, \
+         .p.wrapper_name = "v4l2m2m", \
++        .hw_configs     = v4l2_m2m_hw_configs, \
+     }
+ 
+ M2MDEC(h264,  "H.264", AV_CODEC_ID_H264,       "h264_mp4toannexb");

@@ -40,7 +40,7 @@ install -Dm644 hotkeys/nt545-keys.desktop "$HOME/.config/autostart/nt545-keys.de
 
 Log in again. Fn maps to XF86Launch6 on the tested keyboard. The helper adds it to Mod3. F2/F3 adjust the panel backlight through logind, or gamma brightness without the [backlight module](DRIVERS.md#backlight), F4 opens display settings, F5 toggles the touchpad, F6 toggles mute and F7/F8 adjust output volume in 5% steps. Other keyboards or layouts may map these keys differently.
 
-For Firefox rendering problems, close all Firefox windows and test `env MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink firefox`. Keep this override local to the browser. Check about:support and test actual rendering before keeping it.
+If the Firefox window is black, the kernel is missing [msm-dumb-height.patch](../patches/msm-dumb-height.patch). New builds contain it, see [OpenGL windows](DRIVERS.md#opengl-windows). Earlier versions of this guide used `MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink` instead. Remove that, because Firefox does not decode video in hardware with it.
 
 Bluetooth, speakers, video decoding, backlight, clock and lid handling are described in [Extra drivers](DRIVERS.md).
 

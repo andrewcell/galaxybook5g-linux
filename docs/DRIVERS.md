@@ -107,9 +107,51 @@ The decoder needs `qcvss8180.mbn` from the Windows driver store of your own lapt
 e6eda8bbdc505d05a33297643657cc5a8ec222cd3332bee014c278765ce7fe9a
 ```
 
-FFmpeg n9.1 can lose frames at the start of a stream with this kind of decoder. [ffmpeg-v4l2m2m-keep-packet.patch](../video/ffmpeg-v4l2m2m-keep-packet.patch) fixes that. Apply it to the FFmpeg source with `patch -p1`, rebuild libavcodec and test with `ffmpeg -c:v h264_v4l2m2m -i clip.mp4 -f null -`. An update of the distribution's FFmpeg package removes the fix.
+If the laptop resets during a start, later boots skip the decoder until you run `sudo nt545-venus reset`. Tested with short H.264, HEVC, VP8 and VP9 clips between 144p and 4K. 10-bit video is not supported.
 
-If the laptop resets during a start, later boots skip the decoder until you run `sudo nt545-venus reset`. Tested with short 720p and 1080p H.264 clips and 1080p HEVC clips.
+### FFmpeg
+
+FFmpeg n9.1 needs two patches for this decoder. Apply them in this order:
+
+| Patch | Purpose |
+| --- | --- |
+| [ffmpeg-v4l2m2m-keep-packet.patch](../video/ffmpeg-v4l2m2m-keep-packet.patch) | Keeps frames that were lost at the start of a stream |
+| [ffmpeg-v4l2m2m-drm-prime.patch](../video/ffmpeg-v4l2m2m-drm-prime.patch) | Hands frames over as DMA-BUFs when a program asks for them, as Firefox does. Adds seeking, frame durations and the colour description of the stream, and drops the empty frames that came out for hidden VP9 frames. |
+
+```sh
+patch -d ffmpeg -p1 <video/ffmpeg-v4l2m2m-keep-packet.patch
+patch -d ffmpeg -p1 <video/ffmpeg-v4l2m2m-drm-prime.patch
+```
+
+Then build FFmpeg with the options that `ffmpeg -buildconf` shows for your distribution's package, and replace only `libavcodec.so.63`. Keep a copy of the original. Test with `ffmpeg -c:v h264_v4l2m2m -i clip.mp4 -f null -`. An update of the FFmpeg package removes the patches.
+
+### Firefox
+
+Firefox 162 uses the decoder for H.264 and HEVC without further settings once the patched FFmpeg is installed. It needs the default graphics driver, see [OpenGL windows](#opengl-windows). With Mesa's Zink it decodes in software.
+
+VP9 and AV1 stay in software. Firefox 162 prefers its own VP9 decoder, and the hardware has no AV1. To make sites like YouTube send H.264 instead, set these in about:config. YouTube then offers at most 1080p.
+
+```text
+media.mediasource.vp9.enabled = false
+media.av1.enabled = false
+```
+
+The development version of Firefox 164 has `media.prefer-ffmpeg`, which should allow VP9 in hardware. That is untested.
+
+The decoder belongs to the user whose session is active. A Firefox that starts while the screen is locked decodes in software until it is restarted.
+
+## OpenGL windows
+
+The display and the GPU are separate devices here, so window buffers come from the display driver. It made them exactly as high as the window, while Mesa's Freedreno expects room for a multiple of 4 rows and refuses smaller buffers. Larger windows with other heights then stayed black, as in Firefox, or the program crashed, as `glxgears -geometry 1280x946` did. [msm-dumb-height.patch](../patches/msm-dumb-height.patch) makes the buffers large enough.
+
+A new build contains it. In an existing build tree, apply it first:
+
+```sh
+patch -d build/linux-N -p1 <patches/msm-dumb-height.patch
+bash build.sh
+```
+
+Then install the new `msm.ko` from `out/lib/modules` and reboot.
 
 ## Backlight
 

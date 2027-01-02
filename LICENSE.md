@@ -1,6 +1,6 @@
 # Licensing and provenance
 
-The kernel modules, build scripts, kernel patches, helper programs and documentation in this project are distributed under [GPL-2.0-only](docs/GPL-2.0), unless a file states otherwise. Device tree sources under board/ and the device tree overlays use [BSD-3-Clause](docs/BSD-3-Clause), unless a file states otherwise. The FFmpeg patch changes an LGPL-2.1-or-later file and follows that licence. Retain the original notices. Third-party firmware and Linux source archives are excluded.
+The kernel modules, build scripts, kernel patches, helper programs and documentation in this project are distributed under [GPL-2.0-only](docs/GPL-2.0), unless a file states otherwise. Device tree sources under board/ and the device tree overlays use [BSD-3-Clause](docs/BSD-3-Clause), unless a file states otherwise. The FFmpeg patches change LGPL-2.1-or-later files and follow that licence. Retain the original notices. Third-party firmware and Linux source archives are excluded.
 
 - The board reference comes from [potassium-os/NP545XLA-kernel](https://github.com/potassium-os/NP545XLA-kernel/tree/dde512d4ba1e9b8001987d5d6f9f89ded4d59e5d). Its board source carries a BSD-3-Clause identifier.
 - The SC8180X include files track the Linux v7.0 device tree layout used during initial testing. The module build and patches target Linux 7.4. The machine driver is assembled from the upstream Qualcomm ASoC sources during the build.
